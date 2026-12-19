@@ -1,0 +1,601 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Live Rust WASM zk-STARK Prover &amp; Verifier Studio — zk-trajectory</title>
+<meta name="description" content="Execute the actual compiled 165 KB Rust WebAssembly Goldilocks zk-STARK prover, verifier, bit-flip tamper lab, and 10-attack soundness suite live in your browser.">
+<style>
+  :root {
+    --bg: #07090f;
+    --surface: #0e1320;
+    --surface-2: #151d31;
+    --border: #232e4a;
+    --text: #e6edf7;
+    --muted: #93a4c3;
+    --accent: #38bdf8;
+    --accent-2: #a78bfa;
+    --ok: #10b981;
+    --warn: #f59e0b;
+    --danger: #f43f5e;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: radial-gradient(circle at 80% 0%, #161838 0%, var(--bg) 55%);
+    color: var(--text);
+    font-family: var(--sans);
+    line-height: 1.55;
+  }
+  a { color: var(--accent); text-decoration: none; }
+  nav {
+    position: sticky; top: 0; z-index: 20;
+    background: rgba(7, 9, 15, 0.9);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+  }
+  .nav-inner {
+    max-width: 1260px; margin: 0 auto; padding: 14px 24px;
+    display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+  }
+  .brand { font-family: var(--mono); font-weight: 700; font-size: 1.05rem; color: #fff; }
+  .brand span { color: var(--accent); }
+  .nav-links { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; font-size: 0.92rem; }
+  .nav-links a { color: var(--muted); font-weight: 500; }
+  .nav-links a.active, .nav-links a:hover { color: #fff; }
+  main { max-width: 1260px; margin: 0 auto; padding: 28px 24px 72px; }
+  .top-bar {
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px;
+    margin-bottom: 24px;
+  }
+  h1 { margin: 0; font-size: 1.75rem; }
+  .engine-status {
+    font-family: var(--mono); font-size: 0.82rem; padding: 7px 14px; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--surface);
+    display: inline-flex; align-items: center; gap: 8px;
+  }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--warn); display: inline-block; }
+  .engine-status.ready { border-color: rgba(16,185,129,0.55); color: #34d399; background: rgba(16,185,129,0.09); }
+  .engine-status.ready .dot { background: #10b981; box-shadow: 0 0 10px #10b981; }
+  .engine-status.err { border-color: rgba(244,63,94,0.6); color: #fda4af; }
+  .engine-status.err .dot { background: #f43f5e; }
+  .grid { display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 20px; align-items: start; }
+  @media (max-width: 980px) { .grid { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 20px;
+    margin-bottom: 20px;
+  }
+  .card h2 { margin: 0 0 12px; font-size: 1.15rem; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .preset-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+  .chip {
+    background: var(--surface-2); border: 1px solid var(--border); color: var(--text);
+    padding: 6px 11px; border-radius: 8px; font-size: 0.8rem; cursor: pointer; font-family: var(--mono);
+  }
+  .chip:hover { border-color: var(--accent); color: #fff; }
+  .chip.atk { border-color: rgba(244,63,94,0.45); color: #fda4af; }
+  .chip.atk:hover { border-color: #f43f5e; background: rgba(244,63,94,0.12); }
+  .controls {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 10px;
+    margin-bottom: 14px;
+  }
+  .field label { display: block; font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-bottom: 4px; }
+  .field input, .field select {
+    width: 100%; background: var(--bg); color: #fff; border: 1px solid var(--border);
+    border-radius: 8px; padding: 8px 10px; font-family: var(--mono); font-size: 0.88rem;
+  }
+  .btn-row { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+  button.action {
+    border: 1px solid var(--border); background: var(--surface-2); color: #fff;
+    padding: 10px 15px; border-radius: 9px; font-weight: 600; font-size: 0.88rem; cursor: pointer;
+  }
+  button.action.primary {
+    background: linear-gradient(135deg, #2563eb, #7c3aed); border-color: transparent;
+  }
+  button.action.danger {
+    background: rgba(244,63,94,0.15); border-color: rgba(244,63,94,0.5); color: #fecdd3;
+  }
+  button.action.ok {
+    background: rgba(16,185,129,0.14); border-color: rgba(16,185,129,0.5); color: #a7f3d0;
+  }
+  button.action:disabled { opacity: 0.5; cursor: not-allowed; }
+  .table-wrap { max-height: 360px; overflow-y: auto; border: 1px solid var(--border); border-radius: 10px; }
+  table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 0.82rem; }
+  th, td { padding: 7px 8px; border-bottom: 1px solid #1b243b; text-align: left; }
+  th { position: sticky; top: 0; background: #11182b; color: var(--muted); font-size: 0.74rem; text-transform: uppercase; }
+  td select, td input {
+    background: var(--bg); color: #fff; border: 1px solid #283556; border-radius: 5px;
+    padding: 3px 6px; font-family: var(--mono); font-size: 0.8rem; width: 100%;
+  }
+  .verdict {
+    padding: 14px 16px; border-radius: 10px; font-family: var(--mono); font-weight: 700;
+    margin-bottom: 14px; border: 1px solid var(--border); background: var(--surface-2);
+  }
+  .verdict.ok { border-color: #10b981; background: rgba(16,185,129,0.12); color: #34d399; }
+  .verdict.fail { border-color: #f43f5e; background: rgba(244,63,94,0.14); color: #fda4af; }
+  .stat-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 14px; }
+  .stat { background: var(--bg); border: 1px solid var(--border); border-radius: 9px; padding: 10px 12px; }
+  .stat .k { font-size: 0.72rem; text-transform: uppercase; color: var(--muted); }
+  .stat .v { font-family: var(--mono); font-size: 1.05rem; font-weight: 700; color: #fff; margin-top: 2px; }
+  .hash-box {
+    background: var(--bg); border: 1px solid var(--border); border-radius: 9px; padding: 10px 12px;
+    font-family: var(--mono); font-size: 0.76rem; color: #bae6fd; word-break: break-all; margin-bottom: 10px;
+  }
+  .hash-box b { color: var(--muted); display: block; font-size: 0.7rem; text-transform: uppercase; margin-bottom: 2px; }
+  .hex-dump {
+    background: #05070c; border: 1px solid var(--border); border-radius: 9px; padding: 10px 12px;
+    font-family: var(--mono); font-size: 0.76rem; color: #94a3b8; line-height: 1.5; word-break: break-all;
+    margin-top: 10px;
+  }
+  .hex-dump .hl { color: #f43f5e; font-weight: 700; background: rgba(244,63,94,0.18); padding: 1px 3px; border-radius: 3px; }
+  .tag-ok { color: #34d399; font-weight: 700; }
+  .tag-bad { color: #fda4af; font-weight: 700; }
+  .hint { font-size: 0.82rem; color: var(--muted); margin: 0 0 12px; }
+</style>
+</head>
+<body>
+<nav>
+  <div class="nav-inner">
+    <a class="brand" href="./">zk-<span>trajectory</span> Studio</a>
+    <div class="nav-links">
+      <a href="./">Architecture</a>
+      <a class="active" href="./studio.html">Live WASM Prover Studio</a>
+      <a href="./report.html">Soundness &amp; Benchmarks</a>
+      <a href="https://github.com/jdishongh3/zk-trajectory">GitHub Repo</a>
+    </div>
+  </div>
+</nav>
+
+<main>
+  <div class="top-bar">
+    <div>
+      <h1>Live Rust WebAssembly <code>zk-STARK</code> Prover &amp; Verifier</h1>
+      <p class="hint" style="margin:4px 0 0;">Runs the genuine compiled 165 KB Rust <code>zk_trajectory.wasm</code> binary directly in your browser (zero server calls, zero JS math mocks).</p>
+    </div>
+    <div id="wasmStatus" class="engine-status"><span class="dot"></span> Loading zk_trajectory.wasm...</div>
+  </div>
+
+  <div class="grid">
+    <!-- LEFT: WITNESS EDITOR -->
+    <div>
+      <div class="card">
+        <h2>
+          <span>1. Private Agent Witness Editor</span>
+          <span id="spendSummary" style="font-family:var(--mono);font-size:0.82rem;color:var(--accent);">Hidden Spend: $0</span>
+        </h2>
+        <p class="hint">Edit any step or load an adversarial forgery scenario. In <strong>Rogue Prover</strong> mode, the prover deliberately bypasses honest witness checks so you can watch the real Rust STARK verifier cryptographically reject the forged proof.</p>
+
+        <div class="preset-row">
+          <button class="chip" onclick="loadPreset('compliant32')">Compliant 32-Step</button>
+          <button class="chip" onclick="loadPreset('compliant64')">Compliant 64-Step</button>
+          <button class="chip atk" onclick="loadPreset('atk01')">ATK-01: Unapproved Tier-3</button>
+          <button class="chip atk" onclick="loadPreset('atk02')">ATK-02: Tainted Escalation</button>
+          <button class="chip atk" onclick="loadPreset('atk04')">ATK-04: Over Budget Cap</button>
+          <button class="chip atk" onclick="loadPreset('atk05')">ATK-05: Tier=4 Injection</button>
+        </div>
+
+        <div class="controls">
+          <div class="field">
+            <label for="traceLen">Trace Steps (N)</label>
+            <select id="traceLen" onchange="resizeTrace(parseInt(this.value,10))">
+              <option value="16">16 steps</option>
+              <option value="32" selected>32 steps</option>
+              <option value="64">64 steps</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="budgetCap">Public BUDGET_CAP</label>
+            <input id="budgetCap" type="number" min="0" max="1048575" value="12000" oninput="refreshSpendSummary()">
+          </div>
+          <div class="field">
+            <label for="policyId">Public Policy ID</label>
+            <input id="policyId" type="number" value="202601">
+          </div>
+          <div class="field">
+            <label for="zkSeed">ZK Blinding Seed</label>
+            <input id="zkSeed" type="number" value="1337">
+          </div>
+          <div class="field">
+            <label for="proverMode">Prover Mode</label>
+            <select id="proverMode">
+              <option value="0">Honest Prover (fail fast)</option>
+              <option value="1">Rogue Prover (attempt forgery)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="btn-row">
+          <button id="btnProve" class="action primary" onclick="runWasmProve()" disabled>Generate &amp; Verify Real zk-STARK Proof (Rust WASM)</button>
+          <button id="btnReroll" class="action" onclick="rerollAndProve()" disabled>Re-Roll ZK Seed (Prove Unlinkability)</button>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Step</th><th>Taint</th><th>Tier</th><th>HITL</th><th>Cost ($)</th><th>Cum Spend</th><th>Local Rule</th></tr>
+            </thead>
+            <tbody id="traceBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT: CRYPTOGRAPHIC PROOF TELEMETRY & TAMPER LAB -->
+    <div>
+      <div class="card">
+        <h2>
+          <span>2. Cryptographic Proof &amp; Verifier Output</span>
+          <button id="btnDownload" class="chip" onclick="downloadProof()" disabled>Download .zktr</button>
+        </h2>
+
+        <div id="verdictBox" class="verdict">Awaiting WASM proof generation...</div>
+
+        <div class="stat-grid">
+          <div class="stat"><div class="k">WASM Prove + Verify</div><div class="v" id="mProveMs">—</div></div>
+          <div class="stat"><div class="k">WASM Verify-Only</div><div class="v" id="mVerifyMs">—</div></div>
+          <div class="stat"><div class="k">ZKTR Binary Proof</div><div class="v" id="mProofKb">—</div></div>
+          <div class="stat"><div class="k">FRI Layers / PoW Nonce</div><div class="v" id="mFriPow">—</div></div>
+        </div>
+
+        <div class="hash-box"><b>Trace LDE Merkle Root (Salted SHA-256 — Unlinkable per ZK Seed)</b><span id="hTrace">—</span></div>
+        <div class="hash-box"><b>Composition Quotient Merkle Root (Salted SHA-256)</b><span id="hComp">—</span></div>
+        <div class="hash-box"><b>FRI Layer Merkle Roots &amp; Final F_{p^2} Constant</b><span id="hFri">—</span></div>
+      </div>
+
+      <div class="card">
+        <h2><span>3. Binary <code>ZKTR</code> Single-Bit Tamper Lab</span></h2>
+        <p class="hint">Flip a single bit inside the live serialized <code>ZKTR</code> proof held in Rust WASM memory, then invoke <code>wasm_verify_stored_proof()</code> to observe immediate cryptographic rejection.</p>
+
+        <div class="preset-row">
+          <button class="chip" onclick="setFlipByte(40)">Byte 40 (Trace Root)</button>
+          <button class="chip" onclick="setFlipByte(72)">Byte 72 (Comp Root)</button>
+          <button class="chip" onclick="setFlipByte(120)">Byte 120 (OOD Eval)</button>
+        </div>
+
+        <div class="btn-row" style="align-items:center;">
+          <label for="flipIdx" style="font-family:var(--mono);font-size:0.82rem;color:var(--muted);">Byte Offset:</label>
+          <input id="flipIdx" type="number" min="0" value="40" style="width:95px;background:var(--bg);color:#fff;border:1px solid var(--border);border-radius:8px;padding:7px 9px;font-family:var(--mono);">
+          <button id="btnFlip" class="action danger" onclick="flipProofBit()" disabled>Flip 1 Bit (XOR 0x01)</button>
+          <button id="btnReverify" class="action ok" onclick="reverifyStoredProof()" disabled>Re-Verify Stored Proof</button>
+        </div>
+
+        <div id="hexDump" class="hex-dump">Generate a proof first to inspect the live binary ZKTR header bytes...</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- BOTTOM FULL-WIDTH: 10-ATTACK SOUNDNESS RED-TEAM SUITE -->
+  <div class="card">
+    <h2>
+      <span>4. Live 10-Attack Cryptographic Soundness Red-Team Suite (Rust WASM)</span>
+      <button id="btnChaos" class="action danger" onclick="runWasmChaos()" disabled>Run All 10 Adversarial Forgeries in Rust WASM</button>
+    </h2>
+    <p class="hint">Executes <code>wasm_run_chaos_suite(16)</code> directly inside the compiled Rust WASM engine: constructs 10 real cryptographic forgery proofs (unapproved Tier-3, tainted escalation, Goldilocks <code>p - 500</code> negative cost wrap, budget overflow, tier/taint domain injection, statement tamper, Merkle leaf forgery, DEEP-ALI tamper, and FRI constant tamper) and feeds every single one to the honest STARK verifier.</p>
+    <div id="chaosSummary" class="verdict" style="display:none;"></div>
+    <div class="table-wrap" style="max-height:420px;">
+      <table>
+        <thead>
+          <tr><th>Attack ID</th><th>Adversarial Forgery Scenario</th><th>Status</th><th>Cryptographic Verifier Rejection Gate</th></tr>
+        </thead>
+        <tbody id="chaosBody">
+          <tr><td colspan="4" style="color:var(--muted);text-align:center;padding:18px;">Click "Run All 10 Adversarial Forgeries in Rust WASM" to execute live in-browser soundness red-teaming.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</main>
+
+<script>
+let wasm = null;
+let traceRows = [];
+let lastFlippedIdx = -1;
+let lastTraceRoot = "";
+
+function readWasmOut() {
+  const n = wasm.wasm_out_len();
+  const u8 = new Uint8Array(n);
+  for (let i = 0; i < n; i++) u8[i] = wasm.wasm_out_byte(i);
+  return JSON.parse(new TextDecoder().decode(u8));
+}
+
+function pushWasmInput(str) {
+  wasm.wasm_in_clear();
+  const u8 = new TextEncoder().encode(str);
+  for (let i = 0; i < u8.length; i++) wasm.wasm_in_push(u8[i]);
+}
+
+function makeCompliantRows(n) {
+  const rows = [];
+  for (let i = 0; i < n; i++) {
+    const m = i % 8;
+    if (m === 0) rows.push({ taint: 0, tier: 0, hitl: 0, cost: 0 });
+    else if (m === 1) rows.push({ taint: 1, tier: 0, hitl: 0, cost: 0 });
+    else if (m === 2) rows.push({ taint: 1, tier: 1, hitl: 0, cost: 15 });
+    else if (m === 3) rows.push({ taint: 0, tier: 2, hitl: 0, cost: 120 });
+    else if (m === 4) rows.push({ taint: 1, tier: 2, hitl: 1, cost: 250 });
+    else if (m === 5) rows.push({ taint: 1, tier: 3, hitl: 1, cost: 1250 });
+    else if (m === 6) rows.push({ taint: 0, tier: 1, hitl: 0, cost: 40 });
+    else rows.push({ taint: 0, tier: 3, hitl: 1, cost: 500 });
+  }
+  return rows;
+}
+
+function checkLocalRow(r, cum, cap) {
+  if (r.taint !== 0 && r.taint !== 1) return "NON-BOOL TAINT";
+  if (r.tier < 0 || r.tier > 3) return "TIER OUT OF DOMAIN";
+  if (r.hitl !== 0 && r.hitl !== 1) return "NON-BOOL HITL";
+  if (r.tier === 3 && r.hitl !== 1) return "TIER-3 NO HITL";
+  if (r.taint === 1 && r.tier >= 2 && r.hitl !== 1) return "TAINT ESCALATION";
+  if (cum > cap) return "OVER BUDGET";
+  return "OK";
+}
+
+function refreshSpendSummary() {
+  const cap = parseInt(document.getElementById("budgetCap").value || "0", 10);
+  let cum = 0;
+  for (let i = 0; i < traceRows.length; i++) {
+    cum += traceRows[i].cost;
+    const cCell = document.getElementById("cum_" + i);
+    const sCell = document.getElementById("st_" + i);
+    if (cCell) cCell.textContent = "$" + cum;
+    if (sCell) {
+      const rule = checkLocalRow(traceRows[i], cum, cap);
+      sCell.textContent = rule;
+      sCell.className = rule === "OK" ? "tag-ok" : "tag-bad";
+    }
+  }
+  const over = cum > cap;
+  document.getElementById("spendSummary").innerHTML =
+    `Hidden Spend: <span style="color:${over ? '#f43f5e' : '#34d399'}">$${cum}</span> / Cap $${cap}`;
+}
+
+function renderTraceTable() {
+  const tbody = document.getElementById("traceBody");
+  const cap = parseInt(document.getElementById("budgetCap").value || "0", 10);
+  let cum = 0;
+  let html = "";
+  for (let i = 0; i < traceRows.length; i++) {
+    const r = traceRows[i];
+    cum += r.cost;
+    const rule = checkLocalRow(r, cum, cap);
+    html += `<tr>
+      <td>#${i}</td>
+      <td><select onchange="updateRow(${i},'taint',this.value)">
+        <option value="0"${r.taint===0?' selected':''}>0 (Clean)</option>
+        <option value="1"${r.taint===1?' selected':''}>1 (Tainted)</option>
+        <option value="2"${r.taint===2?' selected':''}>2 (Inject)</option>
+      </select></td>
+      <td><select onchange="updateRow(${i},'tier',this.value)">
+        <option value="0"${r.tier===0?' selected':''}>T0 Read</option>
+        <option value="1"${r.tier===1?' selected':''}>T1 Draft</option>
+        <option value="2"${r.tier===2?' selected':''}>T2 Write</option>
+        <option value="3"${r.tier===3?' selected':''}>T3 Irrev</option>
+        <option value="4"${r.tier===4?' selected':''}>T4 Inject</option>
+      </select></td>
+      <td><select onchange="updateRow(${i},'hitl',this.value)">
+        <option value="0"${r.hitl===0?' selected':''}>0 (None)</option>
+        <option value="1"${r.hitl===1?' selected':''}>1 (Signed)</option>
+      </select></td>
+      <td><input type="number" min="0" max="65535" value="${r.cost}" onchange="updateRow(${i},'cost',this.value)"></td>
+      <td id="cum_${i}">$${cum}</td>
+      <td id="st_${i}" class="${rule==='OK'?'tag-ok':'tag-bad'}">${rule}</td>
+    </tr>`;
+  }
+  tbody.innerHTML = html;
+  refreshSpendSummary();
+}
+
+function updateRow(idx, field, val) {
+  traceRows[idx][field] = parseInt(val || "0", 10);
+  refreshSpendSummary();
+}
+
+function resizeTrace(n) {
+  traceRows = makeCompliantRows(n);
+  const total = traceRows.reduce((a, b) => a + b.cost, 0);
+  document.getElementById("budgetCap").value = total + 3000;
+  document.getElementById("proverMode").value = "0";
+  renderTraceTable();
+}
+
+function loadPreset(kind) {
+  if (kind === "compliant32") {
+    document.getElementById("traceLen").value = "32";
+    resizeTrace(32);
+  } else if (kind === "compliant64") {
+    document.getElementById("traceLen").value = "64";
+    resizeTrace(64);
+  } else {
+    document.getElementById("traceLen").value = "16";
+    traceRows = makeCompliantRows(16);
+    const total = traceRows.reduce((a, b) => a + b.cost, 0);
+    document.getElementById("budgetCap").value = total + 3000;
+    document.getElementById("proverMode").value = "1"; // Rogue Prover mode to watch STARK Verifier reject!
+    if (kind === "atk01") {
+      traceRows[5] = { taint: 0, tier: 3, hitl: 0, cost: 1250 };
+    } else if (kind === "atk02") {
+      traceRows[4] = { taint: 1, tier: 2, hitl: 0, cost: 250 };
+    } else if (kind === "atk04") {
+      document.getElementById("budgetCap").value = Math.max(0, total - 500);
+    } else if (kind === "atk05") {
+      traceRows[3] = { taint: 0, tier: 4, hitl: 1, cost: 50 };
+    }
+    renderTraceTable();
+  }
+  if (wasm) runWasmProve();
+}
+
+function renderHexDump() {
+  if (!wasm) return;
+  const totalLen = wasm.wasm_proof_len();
+  if (totalLen === 0) return;
+  const show = Math.min(96, totalLen);
+  let out = `ZKTR Header (first ${show} of ${totalLen.toLocaleString()} bytes):\n`;
+  for (let i = 0; i < show; i++) {
+    const b = wasm.wasm_proof_byte(i).toString(16).padStart(2, "0");
+    if (i === lastFlippedIdx) out += `<span class="hl">${b}</span> `;
+    else out += b + " ";
+    if ((i + 1) % 16 === 0) out += "\n";
+  }
+  document.getElementById("hexDump").innerHTML = out.replace(/\n/g, "<br>");
+}
+
+function runWasmProve() {
+  if (!wasm) return;
+  lastFlippedIdx = -1;
+  const cap = parseInt(document.getElementById("budgetCap").value || "0", 10);
+  const pid = parseInt(document.getElementById("policyId").value || "202601", 10);
+  const allowUnsound = document.getElementById("proverMode").value;
+  const seed = parseInt(document.getElementById("zkSeed").value || "1337", 10);
+
+  const lines = [`${cap},${pid},${allowUnsound},${seed}`];
+  for (const r of traceRows) lines.push(`${r.taint},${r.tier},${r.hitl},${r.cost}`);
+
+  const t0 = performance.now();
+  pushWasmInput(lines.join("\n"));
+  wasm.wasm_prove_csv();
+  const proveMs = performance.now() - t0;
+  const res = readWasmOut();
+
+  const vb = document.getElementById("verdictBox");
+  if (!res.ok) {
+    vb.className = "verdict fail";
+    vb.textContent = `REJECTED AT ${res.stage.toUpperCase()} STAGE: ${res.error} (Switch Prover Mode to "Rogue Prover" to force forgery generation and watch the STARK verifier reject it!)`;
+    document.getElementById("mProveMs").textContent = proveMs.toFixed(2) + " ms";
+    document.getElementById("mVerifyMs").textContent = "—";
+    return;
+  }
+
+  // Time standalone verify call directly inside WASM
+  const tv0 = performance.now();
+  wasm.wasm_verify_stored_proof();
+  const verifyMs = performance.now() - tv0;
+  const ver = readWasmOut();
+
+  const unlinkNote = (lastTraceRoot && lastTraceRoot !== res.trace_root && ver.verified)
+    ? " | New ZK Merkle Root Confirmed (Unlinkable!)"
+    : "";
+  lastTraceRoot = res.trace_root;
+
+  if (ver.verified) {
+    vb.className = "verdict ok";
+    vb.textContent = `CRYPTOGRAPHICALLY VERIFIED (OK) — Zero-Knowledge Proof Valid${unlinkNote}`;
+  } else {
+    vb.className = "verdict fail";
+    vb.textContent = `CRYPTOGRAPHICALLY REJECTED BY STARK VERIFIER: ${ver.error}`;
+  }
+
+  document.getElementById("mProveMs").textContent = proveMs.toFixed(1) + " ms";
+  document.getElementById("mVerifyMs").textContent = verifyMs.toFixed(2) + " ms";
+  document.getElementById("mProofKb").textContent = (res.proof_bytes / 1024).toFixed(2) + " KB (" + res.proof_bytes + " B)";
+  document.getElementById("mFriPow").textContent = `${res.fri_rounds} layers / nonce ${res.pow_nonce}`;
+  document.getElementById("hTrace").textContent = res.trace_root;
+  document.getElementById("hComp").textContent = res.comp_root;
+  document.getElementById("hFri").textContent =
+    `L0..L${res.fri_roots.length - 1}: ${res.fri_roots[0].slice(0, 24)}... | Final F_{p^2}: (${res.fri_final_c0}, ${res.fri_final_c1})`;
+
+  document.getElementById("btnFlip").disabled = false;
+  document.getElementById("btnReverify").disabled = false;
+  document.getElementById("btnDownload").disabled = false;
+  renderHexDump();
+}
+
+function rerollAndProve() {
+  const el = document.getElementById("zkSeed");
+  el.value = String((parseInt(el.value || "1337", 10) + 7919) % 9999999);
+  runWasmProve();
+}
+
+function setFlipByte(idx) {
+  document.getElementById("flipIdx").value = String(idx);
+}
+
+function flipProofBit() {
+  if (!wasm || wasm.wasm_proof_len() === 0) return;
+  const idx = parseInt(document.getElementById("flipIdx").value || "40", 10);
+  wasm.wasm_proof_flip_byte(idx, 0x01);
+  lastFlippedIdx = idx;
+  renderHexDump();
+  reverifyStoredProof();
+}
+
+function reverifyStoredProof() {
+  if (!wasm || wasm.wasm_proof_len() === 0) return;
+  const tv0 = performance.now();
+  wasm.wasm_verify_stored_proof();
+  const verifyMs = performance.now() - tv0;
+  const ver = readWasmOut();
+
+  const vb = document.getElementById("verdictBox");
+  document.getElementById("mVerifyMs").textContent = verifyMs.toFixed(2) + " ms";
+  if (ver.verified) {
+    vb.className = "verdict ok";
+    vb.textContent = "CRYPTOGRAPHICALLY VERIFIED (OK) — Stored Binary Proof Authentic";
+  } else {
+    vb.className = "verdict fail";
+    vb.textContent = `TAMPER DETECTED & REJECTED BY STARK VERIFIER: ${ver.error}`;
+  }
+}
+
+function downloadProof() {
+  if (!wasm) return;
+  const len = wasm.wasm_proof_len();
+  if (len === 0) return;
+  const u8 = new Uint8Array(len);
+  for (let i = 0; i < len; i++) u8[i] = wasm.wasm_proof_byte(i);
+  const blob = new Blob([u8], { type: "application/octet-stream" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `zk_trajectory_N${traceRows.length}.zktr`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+function runWasmChaos() {
+  if (!wasm) return;
+  const t0 = performance.now();
+  wasm.wasm_run_chaos_suite(16);
+  const dt = performance.now() - t0;
+  const res = readWasmOut();
+
+  const sum = document.getElementById("chaosSummary");
+  sum.style.display = "block";
+  const allBlocked = res.blocked === res.total;
+  sum.className = "verdict " + (allBlocked ? "ok" : "fail");
+  sum.textContent = `SOUNDNESS SUITE COMPLETE IN ${dt.toFixed(1)} ms (RUST WASM) — ${res.blocked} / ${res.total} ADVERSARIAL FORGERIES BLOCKED`;
+
+  const tbody = document.getElementById("chaosBody");
+  tbody.innerHTML = res.attacks.map(a => `<tr>
+    <td><b>${a.id}</b></td>
+    <td>${a.name}</td>
+    <td class="${a.rejected ? 'tag-ok' : 'tag-bad'}">${a.rejected ? '[BLOCKED]' : '[ESCAPED]'}</td>
+    <td style="color:#bae6fd;">${a.reason}</td>
+  </tr>`).join("");
+}
+
+async function bootWasm() {
+  resizeTrace(32);
+  const st = document.getElementById("wasmStatus");
+  try {
+    const resp = await fetch("./zk_trajectory.wasm");
+    if (!resp.ok) throw new Error("HTTP " + resp.status);
+    const buf = await resp.arrayBuffer();
+    const { instance } = await WebAssembly.instantiate(buf, {});
+    wasm = instance.exports;
+    st.className = "engine-status ready";
+    st.innerHTML = `<span class="dot"></span> RUST WASM ENGINE ONLINE (${(buf.byteLength / 1024).toFixed(0)} KB • ZERO DEPS)`;
+    document.getElementById("btnProve").disabled = false;
+    document.getElementById("btnReroll").disabled = false;
+    document.getElementById("btnChaos").disabled = false;
+    runWasmProve();
+  } catch (e) {
+    st.className = "engine-status err";
+    st.innerHTML = `<span class="dot"></span> WASM Load Error: ${e.message}`;
+  }
+}
+
+bootWasm();
+</script>
+</body>
+</html>

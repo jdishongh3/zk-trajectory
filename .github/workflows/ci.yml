@@ -1,0 +1,97 @@
+name: zk-trajectory CI (Pure Safe Rust + wasm32)
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+jobs:
+  verify-stark-engine:
+    name: Native Rust + Clippy + 10-Attack Soundness + wasm32
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install stable Rust, Clippy, and wasm32-unknown-unknown
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+          targets: wasm32-unknown-unknown
+
+      - name: Verify zero external crates in Cargo.toml
+        run: |
+          python3 - <<'PY'
+          import tomllib
+          with open("Cargo.toml", "rb") as f:
+              data = tomllib.load(f)
+          deps = data.get("dependencies", {})
+          assert len(deps) == 0, f"Expected 0 dependencies, found {deps}"
+          print("Zero-dependency invariant verified: [dependencies] is empty.")
+          PY
+
+      - name: Clippy strict lint (native + wasm32)
+        run: |
+          cargo clippy --all-targets -- -D warnings
+          cargo clippy --lib --target wasm32-unknown-unknown -- -D warnings
+
+      - name: Run full cryptographic unit & soundness test suite (release)
+        run: cargo test --release -- --nocapture
+
+      - name: Build native release CLI & execute demo, chaos, and bench
+        run: |
+          cargo build --release
+          ls -lh target/release/zk-trajectory
+          ./target/release/zk-trajectory demo
+          ./target/release/zk-trajectory chaos
+          ./target/release/zk-trajectory bench
+
+      - name: Build wasm32-unknown-unknown prover/verifier & verify in Node.js
+        run: |
+          cargo build --lib --target wasm32-unknown-unknown --release
+          ls -lh target/wasm32-unknown-unknown/release/zk_trajectory.wasm docs/zk_trajectory.wasm
+          node - <<'NODE'
+          const fs = require("fs");
+          async function verifyWasm(path) {
+            const bytes = fs.readFileSync(path);
+            const { instance } = await WebAssembly.instantiate(bytes, {});
+            const ex = instance.exports;
+            const readOut = () => {
+              const n = ex.wasm_out_len();
+              const u8 = new Uint8Array(n);
+              for (let i = 0; i < n; i++) u8[i] = ex.wasm_out_byte(i);
+              return JSON.parse(new TextDecoder().decode(u8));
+            };
+            const pushIn = (s) => {
+              ex.wasm_in_clear();
+              for (const b of new TextEncoder().encode(s)) ex.wasm_in_push(b);
+            };
+
+            const rows = ["20000,202601,0,1337"];
+            for (let i = 0; i < 32; i++) rows.push(i % 2 === 0 ? "1,2,1,200" : "0,1,0,25");
+            pushIn(rows.join("\n"));
+            ex.wasm_prove_csv();
+            const res = readOut();
+            if (!res.ok || !res.verified) throw new Error(path + ": valid proof failed");
+
+            ex.wasm_proof_flip_byte(40, 1);
+            ex.wasm_verify_stored_proof();
+            const tampered = readOut();
+            if (tampered.verified) throw new Error(path + ": tampered proof accepted");
+
+            ex.wasm_run_chaos_suite(16);
+            const chaos = readOut();
+            if (chaos.blocked !== 10 || chaos.total !== 10) {
+              throw new Error(path + ": chaos suite failed " + JSON.stringify(chaos));
+            }
+            console.log(`VERIFIED ${path}: N=32 proof=${res.proof_bytes}B, tamper blocked, chaos=${chaos.blocked}/${chaos.total}`);
+          }
+          (async () => {
+            await verifyWasm("target/wasm32-unknown-unknown/release/zk_trajectory.wasm");
+            await verifyWasm("docs/zk_trajectory.wasm");
+          })();
+          NODE

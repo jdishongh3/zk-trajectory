@@ -1,0 +1,9 @@
+# Enforce 100.0% Pure Rust classification on GitHub Linguist
+src/*.rs linguist-language=Rust
+
+docs/** linguist-documentation
+docs/*.wasm binary linguist-vendored
+*.md linguist-documentation
+*.yml linguist-documentation
+*.toml linguist-documentation
+LICENSE linguist-documentation

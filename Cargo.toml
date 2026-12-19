@@ -1,0 +1,28 @@
+[package]
+name = "zk-trajectory"
+version = "1.0.0"
+edition = "2021"
+authors = ["Jacob William Dishongh <jdishongh3@users.noreply.github.com>"]
+description = "Zero-dependency #![forbid(unsafe_code)] Rust zk-STARK prover & verifier over Goldilocks Fp/Fp2 + FRI for private AI agent trajectory & policy compliance proofs (native CLI + wasm32)."
+license = "MIT"
+repository = "https://github.com/jdishongh3/zk-trajectory"
+homepage = "https://jdishongh3.github.io/zk-trajectory/"
+keywords = ["zk-stark", "zero-knowledge", "ai-security", "goldilocks", "fri"]
+categories = ["cryptography", "algorithms", "wasm"]
+
+# Strictly ZERO external dependencies — 100% from-scratch safe Rust
+[dependencies]
+
+[lib]
+name = "zk_trajectory"
+crate-type = ["rlib", "cdylib"]
+
+[[bin]]
+name = "zk-trajectory"
+path = "src/main.rs"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
