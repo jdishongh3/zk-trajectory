@@ -11,7 +11,7 @@
 
 | Interactive Portal | Description |
 | :--- | :--- |
-| **[Architecture & Mathematics Overview](https://jdishongh3.github.io/zk-trajectory/)** | Goldilocks $\mathbb{F}_p / \mathbb{F}_{p^2}$ arithmetic, 42-column AIR polynomial equations, DEEP-ALI + FRI diagram |
+| **[Architecture & Mathematics Overview](https://jdishongh3.github.io/zk-trajectory/)** | Goldilocks `F_p` / `F_{p^2}` arithmetic, 42-column AIR polynomial equations, DEEP-ALI + FRI diagram |
 | **[Live Rust WebAssembly zk-STARK Studio](https://jdishongh3.github.io/zk-trajectory/studio.html)** | Execute the **actual compiled `165 KB` Rust `zk_trajectory.wasm` Prover & Verifier** live in your browser, flip individual proof bits, and run the 10-attack soundness suite |
 | **[Cryptographic Verification & Benchmark Report](https://jdishongh3.github.io/zk-trajectory/report.html)** | NIST FIPS 180-4 SHA-256 vectors, multi-scale benchmarks (`N = 16..256`), and full 10-attack soundness evidence |
 
@@ -72,7 +72,7 @@ For each execution step $i \in \{0, \dots, N-1\}$ over trace domain $H = \langle
 | `1` | $\tau(\tau - 1)(\tau - 2)(\tau - 3) = 0$ | Capability tier strictly confined to `{0, 1, 2, 3}` |
 | `3` | $\tau(\tau - 1)(\tau - 2)(1 - h) = 0$ | **Tier-3 Irreversible Commit Gate:** `tier = 3` mathematically requires `hitl = 1` |
 | `4` | $t \cdot \tau(\tau - 1)(1 - h) = 0$ | **Tainted Escalation Firewall:** `taint = 1` and `tier >= 2` mathematically requires `hitl = 1` |
-| `5` | $C_i + S_i - \text{BUDGET\_CAP} = 0$ | **Exact Cumulative Budget Conservation** against public `BUDGET_CAP` |
+| `5` | `C_i + S_i - BUDGET_CAP = 0` | **Exact Cumulative Budget Conservation** against public `BUDGET_CAP` |
 | `6..22` | $b_k(b_k - 1) = 0$, $\; \sum_{k=0}^{15} 2^k b_k = \text{cost}_i$ | **16-bit Cost Range Proof** — defeats Goldilocks modular wraparound ($p - 500 \equiv -500$) |
 | `23..43` | $s_k(s_k - 1) = 0$, $\; \sum_{k=0}^{19} 2^k s_k = S_i$ | **20-bit Slack Range Proof** — proves $0 \le S_i < 2^{20}$ so `cum_spend <= BUDGET_CAP` holds over $\mathbb{Z}$, not merely $\bmod\; p$ |
 | `44` | $(C_{i+1} - C_i - \text{cost}_{i+1})(X - \omega^{N-1}) = 0$ | Monotonic cumulative spend state transition across adjacent turns |
@@ -114,7 +114,7 @@ Unlike static unit tests that only exercise happy paths, `src/chaos.rs` intentio
 | `ATK-07` | Post-Proof Public Statement Tampering (`BUDGET_CAP - 1`) | `DEEP-ALI out-of-domain AIR constraint identity failed` | **BLOCKED** |
 | `ATK-08` | Tampered Merkle Trace Leaf Opening (`+1` in `cost` column) | `Query 0: Trace Merkle proof invalid` | **BLOCKED** |
 | `ATK-09` | Forged DEEP-ALI Out-of-Domain Evaluation `T_cost(z)` | `DEEP-ALI out-of-domain AIR constraint identity failed` | **BLOCKED** |
-| `ATK-10` | Tampered Final FRI Constant Commitment (`+1` in $\mathbb{F}_{p^2}$) | `Proof-of-Work grinding nonce invalid` | **BLOCKED** |
+| `ATK-10` | Tampered Final FRI Constant Commitment (`+1` in `F_{p^2}`) | `Proof-of-Work grinding nonce invalid` | **BLOCKED** |
 
 ---
 
@@ -144,8 +144,8 @@ cargo build --lib --target wasm32-unknown-unknown --release
 
 | Module | Responsibility |
 | :--- | :--- |
-| `src/field.rs` | Goldilocks prime field $\mathbb{F}_p$ ($p = 2^{64} - 2^{32} + 1$), specialized 128-bit reduction, Fermat inversion, primitive $2^k$-th roots of unity |
-| `src/ext.rs` | Quadratic extension field $\mathbb{F}_{p^2} = \mathbb{F}_p[u]/(u^2 - 7)$ for 128-bit Fiat-Shamir challenge soundness |
+| `src/field.rs` | Goldilocks prime field `F_p` (`p = 2^64 - 2^32 + 1`), specialized 128-bit reduction, Fermat inversion, primitive `2^k`-th roots of unity |
+| `src/ext.rs` | Quadratic extension field `F_{p^2} = F_p[u]/(u^2 - 7)` for 128-bit Fiat-Shamir challenge soundness |
 | `src/ntt.rs` | Iterative Cooley-Tukey Radix-2 NTT/INTT & coset Low-Degree Extension (`coset_lde_fp`, `coset_intt_fp2`, `coset_lde_fp2`) |
 | `src/sha256.rs` | From-scratch NIST FIPS 180-4 SHA-256, domain-separated Fiat-Shamir transcript, 16-bit PoW grinding, CTR blinding DRBG, salted Merkle trees |
 | `src/air.rs` | 42-column Agentic Policy Compliance AIR, 46 algebraic constraints, 16-bit cost & 20-bit slack binary range decompositions |
