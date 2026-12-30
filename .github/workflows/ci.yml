@@ -53,6 +53,7 @@ jobs:
       - name: Build wasm32-unknown-unknown prover/verifier & verify in Node.js
         run: |
           cargo build --lib --target wasm32-unknown-unknown --release
+          cmp -s target/wasm32-unknown-unknown/release/zk_trajectory.wasm docs/zk_trajectory.wasm
           ls -lh target/wasm32-unknown-unknown/release/zk_trajectory.wasm docs/zk_trajectory.wasm
           node - <<'NODE'
           const fs = require("fs");
@@ -83,12 +84,27 @@ jobs:
             const tampered = readOut();
             if (tampered.verified) throw new Error(path + ": tampered proof accepted");
 
+            // Verify stale PROOF_BUF cleared and malformed CSV fails closed with stage="input"
+            pushIn("1000,bad_pid,0,1337\n0,1,0,-500\n" + "0,1,0,10\n".repeat(7));
+            ex.wasm_prove_csv();
+            const badCsv = readOut();
+            if (badCsv.ok || badCsv.stage !== "input" || ex.wasm_proof_len() !== 0) {
+              throw new Error(path + ": malformed CSV did not fail closed");
+            }
+
+            // Verify out-of-range chaos trace_len fails closed without trapping
+            ex.wasm_run_chaos_suite(4096);
+            const badChaos = readOut();
+            if (badChaos.ok || badChaos.total !== 0) {
+              throw new Error(path + ": out-of-range chaos did not fail closed");
+            }
+
             ex.wasm_run_chaos_suite(16);
             const chaos = readOut();
             if (chaos.blocked !== 10 || chaos.total !== 10) {
               throw new Error(path + ": chaos suite failed " + JSON.stringify(chaos));
             }
-            console.log(`VERIFIED ${path}: N=32 proof=${res.proof_bytes}B, tamper blocked, chaos=${chaos.blocked}/${chaos.total}`);
+            console.log(`VERIFIED ${path}: N=32 proof=${res.proof_bytes}B, tamper/CSV/chaos guards OK (${chaos.blocked}/${chaos.total})`);
           }
           (async () => {
             await verifyWasm("target/wasm32-unknown-unknown/release/zk_trajectory.wasm");

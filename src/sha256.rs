@@ -1,5 +1,5 @@
 //! From-scratch FIPS 180-4 SHA-256, domain-separated Fiat-Shamir Sponge Transcript,
-//! ChaCha20 CSPRNG blinding generator, and RFC 6962-style Binary Merkle Tree.
+//! SHA-256 CTR DRBG blinding generator, and RFC 6962-style Binary Merkle Tree.
 //! Zero external crates, `#![forbid(unsafe_code)]`.
 
 use crate::ext::Fp2;
@@ -99,56 +99,175 @@ impl Sha256 {
 
     #[inline]
     fn compress(&mut self, block: &[u8; 64]) {
-        let mut w = [0u32; 64];
-        for i in 0..16 {
-            w[i] = u32::from_be_bytes([
-                block[i * 4],
-                block[i * 4 + 1],
-                block[i * 4 + 2],
-                block[i * 4 + 3],
-            ]);
-        }
-        for i in 16..64 {
-            let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
-            let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
-            w[i] = w[i - 16]
-                .wrapping_add(s0)
-                .wrapping_add(w[i - 7])
-                .wrapping_add(s1);
-        }
+        compress_block(&mut self.state, block);
+    }
+}
 
-        let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut h] = self.state;
-        for i in 0..64 {
-            let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
-            let ch = (e & f) ^ ((!e) & g);
-            let t1 = h
+fn compress_block(state: &mut [u32; 8], block: &[u8; 64]) {
+    let mut w = [0u32; 16];
+    for (dst, &chunk) in w.iter_mut().zip(block.as_chunks::<4>().0) {
+        *dst = u32::from_be_bytes(chunk);
+    }
+
+    let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut h] = *state;
+
+    macro_rules! round {
+        ($a:ident, $b:ident, $c:ident, $d:ident, $e:ident, $f:ident, $g:ident, $h:ident, $k:expr, $w:expr) => {{
+            let s1 = $e.rotate_right(6) ^ $e.rotate_right(11) ^ $e.rotate_right(25);
+            let ch = $g ^ ($e & ($f ^ $g));
+            let t1 = $h
                 .wrapping_add(s1)
                 .wrapping_add(ch)
-                .wrapping_add(K[i])
-                .wrapping_add(w[i]);
-            let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
-            let maj = (a & b) ^ (a & c) ^ (b & c);
+                .wrapping_add($k)
+                .wrapping_add($w);
+            let s0 = $a.rotate_right(2) ^ $a.rotate_right(13) ^ $a.rotate_right(22);
+            let maj = ($a & $b) | ($c & ($a | $b));
             let t2 = s0.wrapping_add(maj);
-
-            h = g;
-            g = f;
-            f = e;
-            e = d.wrapping_add(t1);
-            d = c;
-            c = b;
-            b = a;
-            a = t1.wrapping_add(t2);
-        }
-
-        self.state[0] = self.state[0].wrapping_add(a);
-        self.state[1] = self.state[1].wrapping_add(b);
-        self.state[2] = self.state[2].wrapping_add(c);
-        self.state[3] = self.state[3].wrapping_add(d);
-        self.state[4] = self.state[4].wrapping_add(e);
-        self.state[5] = self.state[5].wrapping_add(f);
-        self.state[6] = self.state[6].wrapping_add(g);
-        self.state[7] = self.state[7].wrapping_add(h);
+            $d = $d.wrapping_add(t1);
+            $h = t1.wrapping_add(t2);
+        }};
     }
+
+    macro_rules! sched {
+        ($idx:expr) => {{
+            let i = $idx & 15;
+            let w15 = w[(i + 1) & 15];
+            let w2 = w[(i + 14) & 15];
+            let s0 = w15.rotate_right(7) ^ w15.rotate_right(18) ^ (w15 >> 3);
+            let s1 = w2.rotate_right(17) ^ w2.rotate_right(19) ^ (w2 >> 10);
+            w[i] = w[i]
+                .wrapping_add(s0)
+                .wrapping_add(w[(i + 9) & 15])
+                .wrapping_add(s1);
+            w[i]
+        }};
+    }
+
+    // Rounds 0..16 (direct message words, zero register copies)
+    round!(a, b, c, d, e, f, g, h, K[0], w[0]);
+    round!(h, a, b, c, d, e, f, g, K[1], w[1]);
+    round!(g, h, a, b, c, d, e, f, K[2], w[2]);
+    round!(f, g, h, a, b, c, d, e, K[3], w[3]);
+    round!(e, f, g, h, a, b, c, d, K[4], w[4]);
+    round!(d, e, f, g, h, a, b, c, K[5], w[5]);
+    round!(c, d, e, f, g, h, a, b, K[6], w[6]);
+    round!(b, c, d, e, f, g, h, a, K[7], w[7]);
+
+    round!(a, b, c, d, e, f, g, h, K[8], w[8]);
+    round!(h, a, b, c, d, e, f, g, K[9], w[9]);
+    round!(g, h, a, b, c, d, e, f, K[10], w[10]);
+    round!(f, g, h, a, b, c, d, e, K[11], w[11]);
+    round!(e, f, g, h, a, b, c, d, K[12], w[12]);
+    round!(d, e, f, g, h, a, b, c, K[13], w[13]);
+    round!(c, d, e, f, g, h, a, b, K[14], w[14]);
+    round!(b, c, d, e, f, g, h, a, K[15], w[15]);
+
+    // Rounds 16..64 (rolling 16-word message schedule + 8-way unrolled rounds)
+    let mut base = 16usize;
+    while base < 64 {
+        let w0 = sched!(base);
+        round!(a, b, c, d, e, f, g, h, K[base], w0);
+        let w1 = sched!(base + 1);
+        round!(h, a, b, c, d, e, f, g, K[base + 1], w1);
+        let w2 = sched!(base + 2);
+        round!(g, h, a, b, c, d, e, f, K[base + 2], w2);
+        let w3 = sched!(base + 3);
+        round!(f, g, h, a, b, c, d, e, K[base + 3], w3);
+        let w4 = sched!(base + 4);
+        round!(e, f, g, h, a, b, c, d, K[base + 4], w4);
+        let w5 = sched!(base + 5);
+        round!(d, e, f, g, h, a, b, c, K[base + 5], w5);
+        let w6 = sched!(base + 6);
+        round!(c, d, e, f, g, h, a, b, K[base + 6], w6);
+        let w7 = sched!(base + 7);
+        round!(b, c, d, e, f, g, h, a, K[base + 7], w7);
+        base += 8;
+    }
+
+    state[0] = state[0].wrapping_add(a);
+    state[1] = state[1].wrapping_add(b);
+    state[2] = state[2].wrapping_add(c);
+    state[3] = state[3].wrapping_add(d);
+    state[4] = state[4].wrapping_add(e);
+    state[5] = state[5].wrapping_add(f);
+    state[6] = state[6].wrapping_add(g);
+    state[7] = state[7].wrapping_add(h);
+}
+
+/// Evaluate a single PoW nonce starting from precomputed post-round-9 state `st9`
+/// (rounds 0..9 depend only on `"POW:" || self.state` and run once per `grind_pow` call).
+/// Fits entirely in CPU registers with zero stack spills and minimal WASM code size.
+fn pow_sha256_from_r9(st9: [u32; 8], base_w: &[u32; 16], w9: u32, w10: u32) -> (u32, u32) {
+    let mut w = *base_w;
+    w[9] = w9;
+    w[10] = w10;
+
+    let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut h] = st9;
+
+    macro_rules! round {
+        ($a:ident, $b:ident, $c:ident, $d:ident, $e:ident, $f:ident, $g:ident, $h:ident, $k:expr, $wv:expr) => {{
+            let s1 = $e.rotate_right(6) ^ $e.rotate_right(11) ^ $e.rotate_right(25);
+            let ch = $g ^ ($e & ($f ^ $g));
+            let t1 = $h
+                .wrapping_add(s1)
+                .wrapping_add(ch)
+                .wrapping_add($k)
+                .wrapping_add($wv);
+            let s0 = $a.rotate_right(2) ^ $a.rotate_right(13) ^ $a.rotate_right(22);
+            let maj = ($a & $b) | ($c & ($a | $b));
+            let t2 = s0.wrapping_add(maj);
+            $d = $d.wrapping_add(t1);
+            $h = t1.wrapping_add(t2);
+        }};
+    }
+
+    macro_rules! sched {
+        ($idx:expr) => {{
+            let i = $idx & 15;
+            let w15 = w[(i + 1) & 15];
+            let w2 = w[(i + 14) & 15];
+            let s0 = w15.rotate_right(7) ^ w15.rotate_right(18) ^ (w15 >> 3);
+            let s1 = w2.rotate_right(17) ^ w2.rotate_right(19) ^ (w2 >> 10);
+            w[i] = w[i]
+                .wrapping_add(s0)
+                .wrapping_add(w[(i + 9) & 15])
+                .wrapping_add(s1);
+            w[i]
+        }};
+    }
+
+    // Rounds 9..16 (st9 holds canonical state immediately after round 8)
+    round!(a, b, c, d, e, f, g, h, K[9], w[9]);
+    round!(h, a, b, c, d, e, f, g, K[10], w[10]);
+    round!(g, h, a, b, c, d, e, f, K[11], w[11]);
+    round!(f, g, h, a, b, c, d, e, K[12], w[12]);
+    round!(e, f, g, h, a, b, c, d, K[13], w[13]);
+    round!(d, e, f, g, h, a, b, c, K[14], w[14]);
+    round!(c, d, e, f, g, h, a, b, K[15], w[15]);
+
+    // Rounds 16..64: canonical order entering round 16 is (b, c, d, e, f, g, h, a)
+    let mut base = 16usize;
+    while base < 64 {
+        let w0 = sched!(base);
+        round!(b, c, d, e, f, g, h, a, K[base], w0);
+        let w1 = sched!(base + 1);
+        round!(a, b, c, d, e, f, g, h, K[base + 1], w1);
+        let w2 = sched!(base + 2);
+        round!(h, a, b, c, d, e, f, g, K[base + 2], w2);
+        let w3 = sched!(base + 3);
+        round!(g, h, a, b, c, d, e, f, K[base + 3], w3);
+        let w4 = sched!(base + 4);
+        round!(f, g, h, a, b, c, d, e, K[base + 4], w4);
+        let w5 = sched!(base + 5);
+        round!(e, f, g, h, a, b, c, d, K[base + 5], w5);
+        let w6 = sched!(base + 6);
+        round!(d, e, f, g, h, a, b, c, K[base + 6], w6);
+        let w7 = sched!(base + 7);
+        round!(c, d, e, f, g, h, a, b, K[base + 7], w7);
+        base += 8;
+    }
+
+    (H0[0].wrapping_add(b), H0[1].wrapping_add(c))
 }
 
 impl Default for Sha256 {
@@ -192,10 +311,11 @@ impl Transcript {
     }
 
     pub fn absorb_bytes(&mut self, label: &[u8], data: &[u8]) {
+        let label_len = u32::try_from(label.len()).expect("transcript label length exceeds u32");
         let mut h = Sha256::new();
         h.update(b"ABSORB:");
         h.update(&self.state);
-        h.update(&(label.len() as u32).to_le_bytes());
+        h.update(&label_len.to_le_bytes());
         h.update(label);
         h.update(&(data.len() as u64).to_le_bytes());
         h.update(data);
@@ -224,41 +344,121 @@ impl Transcript {
         h.update(&self.state);
         h.update(&self.counter.to_le_bytes());
         h.update(label);
-        self.counter += 1;
+        self.counter = self
+            .counter
+            .checked_add(1)
+            .expect("transcript squeeze counter exhausted");
         h.finalize()
     }
 
+    /// Sample an unbiased uniform `Fp` challenge via rejection sampling (`raw < GOLDILOCKS_P`).
     pub fn challenge_fp(&mut self, label: &[u8]) -> Fp {
-        let d = self.squeeze_bytes(label);
-        let raw = u64::from_le_bytes([d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7]]);
-        Fp::from_u64(raw)
+        loop {
+            let d = self.squeeze_bytes(label);
+            for &chunk in d.as_chunks::<8>().0 {
+                let raw = u64::from_le_bytes(chunk);
+                if let Some(fp) = Fp::try_from_canonical(raw) {
+                    return fp;
+                }
+            }
+        }
     }
 
+    /// Sample an unbiased uniform `Fp2` challenge via rejection sampling (`raw < GOLDILOCKS_P`).
     pub fn challenge_fp2(&mut self, label: &[u8]) -> Fp2 {
-        let d = self.squeeze_bytes(label);
-        let a = u64::from_le_bytes([d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7]]);
-        let b = u64::from_le_bytes([d[8], d[9], d[10], d[11], d[12], d[13], d[14], d[15]]);
-        Fp2::new(Fp::from_u64(a), Fp::from_u64(b))
+        let mut vals = [Fp::ZERO; 2];
+        let mut filled = 0usize;
+        while filled < 2 {
+            let d = self.squeeze_bytes(label);
+            for &chunk in d.as_chunks::<8>().0 {
+                let raw = u64::from_le_bytes(chunk);
+                if let Some(fp) = Fp::try_from_canonical(raw) {
+                    vals[filled] = fp;
+                    filled += 1;
+                    if filled == 2 {
+                        break;
+                    }
+                }
+            }
+        }
+        Fp2::new(vals[0], vals[1])
     }
 
-    /// Grind a Proof-of-Work nonce with `pow_bits` leading zero bits in SHA-256(state || nonce).
+    /// Grind a Proof-of-Work nonce with `pow_bits` leading zero bits in SHA-256("POW:" || state || nonce).
+    /// Precomputes constant rounds 0..9 once and runs a zero-spill 8-way unrolled scalar loop,
+    /// always returning the exact smallest valid nonce.
     pub fn grind_pow(&mut self, pow_bits: u32) -> u64 {
+        assert!(pow_bits <= 64, "pow_bits must be <= 64");
         if pow_bits == 0 {
             self.absorb_u64(b"pow_nonce", 0);
             return 0;
         }
+        // Pre-build the constant 16-word message template for the 44-byte input:
+        // "POW:" (4B) || self.state (32B) || nonce_le (8B) || 0x80 (1B) || zeros (11B) || bitlen=352 (8B)
+        let mut base_w = [0u32; 16];
+        base_w[0] = u32::from_be_bytes(*b"POW:");
+        for i in 0..8 {
+            let off = i * 4;
+            base_w[1 + i] = u32::from_be_bytes([
+                self.state[off],
+                self.state[off + 1],
+                self.state[off + 2],
+                self.state[off + 3],
+            ]);
+        }
+        base_w[11] = 0x8000_0000;
+        base_w[15] = 44 * 8; // 352 bits
+
+        // Precompute rounds 0..9 once (w[0..9] are independent of the nonce)
+        let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut h] = H0;
+        for i in 0..9 {
+            let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
+            let ch = g ^ (e & (f ^ g));
+            let t1 = h
+                .wrapping_add(s1)
+                .wrapping_add(ch)
+                .wrapping_add(K[i])
+                .wrapping_add(base_w[i]);
+            let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
+            let maj = (a & b) | (c & (a | b));
+            let t2 = s0.wrapping_add(maj);
+            h = g;
+            g = f;
+            f = e;
+            e = d.wrapping_add(t1);
+            d = c;
+            c = b;
+            b = a;
+            a = t1.wrapping_add(t2);
+        }
+        let st9 = [a, b, c, d, e, f, g, h];
+
         let mut nonce: u64 = 0;
         loop {
-            if self.check_pow_nonce(nonce, pow_bits) {
+            let nb = nonce.to_le_bytes();
+            let w9 = u32::from_be_bytes([nb[0], nb[1], nb[2], nb[3]]);
+            let w10 = u32::from_be_bytes([nb[4], nb[5], nb[6], nb[7]]);
+            let (h0_out, h1_out) = pow_sha256_from_r9(st9, &base_w, w9, w10);
+            let top = ((h0_out as u64) << 32) | (h1_out as u64);
+            if top.leading_zeros() >= pow_bits {
                 self.absorb_u64(b"pow_nonce", nonce);
                 return nonce;
             }
-            nonce = nonce.wrapping_add(1);
+            nonce = nonce
+                .checked_add(1)
+                .expect("Proof-of-Work nonce space exhausted");
         }
     }
 
     pub fn verify_pow(&mut self, nonce: u64, pow_bits: u32) -> bool {
-        if pow_bits > 0 && !self.check_pow_nonce(nonce, pow_bits) {
+        if pow_bits > 64 {
+            return false;
+        }
+        if pow_bits == 0 {
+            if nonce != 0 {
+                return false;
+            }
+        } else if !self.check_pow_nonce(nonce, pow_bits) {
             return false;
         }
         self.absorb_u64(b"pow_nonce", nonce);
@@ -276,14 +476,28 @@ impl Transcript {
     }
 
     /// Sample `count` distinct query indices in `[0, domain_size)`.
+    /// Advances transcript state so consecutive calls yield independent index sets.
     pub fn sample_indices(&mut self, domain_size: usize, count: usize) -> Vec<usize> {
+        assert!(
+            domain_size.is_power_of_two()
+                && domain_size >= 1
+                && (domain_size as u64) <= (1u64 << 32)
+                && count <= domain_size,
+            "domain_size must be a power of 2 in [1, 2^32] and >= count"
+        );
         let mask = domain_size - 1;
+        let call_counter = self.counter;
+        self.counter = self
+            .counter
+            .checked_add(1)
+            .expect("transcript query counter exhausted");
         let mut indices = Vec::with_capacity(count);
         let mut attempt = 0u64;
         while indices.len() < count {
             let mut h = Sha256::new();
             h.update(b"QUERY:");
             h.update(&self.state);
+            h.update(&call_counter.to_le_bytes());
             h.update(&attempt.to_le_bytes());
             let d = h.finalize();
             attempt += 1;
@@ -302,31 +516,78 @@ impl Transcript {
     }
 }
 
-/// Deterministic ChaCha-like SHA-256 CTR DRBG for zero-knowledge polynomial blinding & leaf salts.
+/// Deterministic SHA-256 CTR DRBG for zero-knowledge polynomial blinding & Merkle leaf salts.
+/// Uses a pre-padded single 64-byte FIPS 180-4 SHA-256 block (`"ZK-BLIND-DRBG:" || seed || counter`,
+/// 54 bytes total) and buffers 4 `u64` lanes per block for unbiased `Fp` / `Fp2` rejection sampling.
 pub struct BlindingRng {
-    seed: Digest,
+    base_block: [u8; 64],
     counter: u64,
+    u64_buf: [u64; 4],
+    u64_pos: usize,
 }
 
 impl BlindingRng {
     pub fn from_seed(seed: [u8; 32]) -> Self {
-        Self { seed, counter: 0 }
+        let mut base_block = [0u8; 64];
+        base_block[0..14].copy_from_slice(b"ZK-BLIND-DRBG:");
+        base_block[14..46].copy_from_slice(&seed);
+        // counter occupies bytes 46..54
+        base_block[54] = 0x80;
+        base_block[56..64].copy_from_slice(&(54u64 * 8).to_be_bytes());
+        Self {
+            base_block,
+            counter: 0,
+            u64_buf: [0u64; 4],
+            u64_pos: 4,
+        }
     }
 
     pub fn next_bytes32(&mut self) -> Digest {
-        let mut h = Sha256::new();
-        h.update(b"ZK-BLIND-DRBG:");
-        h.update(&self.seed);
-        h.update(&self.counter.to_le_bytes());
-        self.counter += 1;
-        h.finalize()
+        let mut block = self.base_block;
+        block[46..54].copy_from_slice(&self.counter.to_le_bytes());
+        self.counter = self
+            .counter
+            .checked_add(1)
+            .expect("BlindingRng counter exhausted");
+        let mut st = H0;
+        compress_block(&mut st, &block);
+        let mut out = [0u8; 32];
+        for (i, word) in st.iter().enumerate() {
+            out[i * 4..i * 4 + 4].copy_from_slice(&word.to_be_bytes());
+        }
+        out
     }
 
+    #[inline]
+    fn next_u64(&mut self) -> u64 {
+        if self.u64_pos >= 4 {
+            let d = self.next_bytes32();
+            let chunks = d.as_chunks::<8>().0;
+            for i in 0..4 {
+                self.u64_buf[i] = u64::from_le_bytes(chunks[i]);
+            }
+            self.u64_pos = 0;
+        }
+        let val = self.u64_buf[self.u64_pos];
+        self.u64_pos += 1;
+        val
+    }
+
+    /// Sample an unbiased uniform `Fp` via rejection sampling (`raw < GOLDILOCKS_P`).
+    #[inline]
     pub fn next_fp(&mut self) -> Fp {
-        let d = self.next_bytes32();
-        Fp::from_u64(u64::from_le_bytes([
-            d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7],
-        ]))
+        loop {
+            let raw = self.next_u64();
+            if let Some(fp) = Fp::try_from_canonical(raw) {
+                return fp;
+            }
+        }
+    }
+
+    /// Sample an unbiased uniform `Fp2` via rejection sampling (`raw < GOLDILOCKS_P`).
+    #[inline]
+    pub fn next_fp2(&mut self) -> Fp2 {
+        Fp2::new(self.next_fp(), self.next_fp())
     }
 }
 
@@ -357,6 +618,7 @@ impl MerkleTree {
     }
 
     pub fn prove(&self, index: usize) -> Vec<Digest> {
+        assert!(index < self.num_leaves, "Merkle leaf index out of bounds");
         let mut path = Vec::new();
         let mut pos = self.num_leaves + index;
         while pos > 1 {
@@ -367,6 +629,9 @@ impl MerkleTree {
     }
 
     pub fn verify(root: &Digest, index: usize, leaf_hash: &Digest, path: &[Digest]) -> bool {
+        if path.len() >= usize::BITS as usize {
+            return false;
+        }
         let mut cur = *leaf_hash;
         let mut idx = index;
         for sibling in path {
@@ -377,11 +642,26 @@ impl MerkleTree {
             }
             idx >>= 1;
         }
-        constant_time_eq32(&cur, root)
+        idx == 0 && constant_time_eq32(&cur, root)
     }
 }
 
 pub fn hash_leaf(data: &[u8]) -> Digest {
+    if data.len() == 32 {
+        // Fast single-block path for 33-byte FRI pair leaves (`0x00 || 32B`, 264 bits)
+        let mut block = [0u8; 64];
+        block[0] = 0x00;
+        block[1..33].copy_from_slice(data);
+        block[33] = 0x80;
+        block[56..64].copy_from_slice(&(33u64 * 8).to_be_bytes());
+        let mut st = H0;
+        compress_block(&mut st, &block);
+        let mut out = [0u8; 32];
+        for (i, word) in st.iter().enumerate() {
+            out[i * 4..i * 4 + 4].copy_from_slice(&word.to_be_bytes());
+        }
+        return out;
+    }
     let mut h = Sha256::new();
     h.update(&[0x00]);
     h.update(data);
@@ -389,11 +669,23 @@ pub fn hash_leaf(data: &[u8]) -> Digest {
 }
 
 pub fn hash_internal(left: &Digest, right: &Digest) -> Digest {
-    let mut h = Sha256::new();
-    h.update(&[0x01]);
-    h.update(left);
-    h.update(right);
-    h.finalize()
+    // Exact 2-block FIPS 180-4 path for 65-byte internal node (`0x01 || left(32) || right(32)`, 520 bits)
+    let mut block0 = [0u8; 64];
+    block0[0] = 0x01;
+    block0[1..33].copy_from_slice(left);
+    block0[33..64].copy_from_slice(&right[..31]);
+    let mut block1 = [0u8; 64];
+    block1[0] = right[31];
+    block1[1] = 0x80;
+    block1[56..64].copy_from_slice(&(65u64 * 8).to_be_bytes());
+    let mut st = H0;
+    compress_block(&mut st, &block0);
+    compress_block(&mut st, &block1);
+    let mut out = [0u8; 32];
+    for (i, word) in st.iter().enumerate() {
+        out[i * 4..i * 4 + 4].copy_from_slice(&word.to_be_bytes());
+    }
+    out
 }
 
 pub fn constant_time_eq32(a: &Digest, b: &Digest) -> bool {

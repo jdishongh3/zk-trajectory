@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>zk-trajectory — Post-Quantum Zero-Knowledge AI Agent Compliance (Pure Safe Rust zk-STARK)</title>
-<meta name="description" content="Zero-dependency pure-Rust post-quantum zk-STARK prover and verifier over Goldilocks F_p / F_{p^2} + DEEP-ALI + FRI for private AI agent trajectory compliance proofs. Includes live compiled 165 KB wasm32 browser prover.">
+<meta name="description" content="Zero-dependency pure-Rust post-quantum zk-STARK prover and verifier over Goldilocks F_p / F_{p^2} + DEEP-ALI + ZK-masked FRI for private AI agent trajectory compliance proofs. Includes live compiled 192 KB wasm32 browser prover.">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -139,8 +139,8 @@
 <main>
   <div class="badge-row">
     <span class="badge ok">100.0% Pure Safe Rust • 0 External Crates</span>
-    <span class="badge pq">Post-Quantum Transparent zk-STARK (&gt;112-bit Soundness)</span>
-    <span class="badge wasm">Compiled 165 KB wasm32 Prover &amp; Verifier</span>
+    <span class="badge pq">Post-Quantum Transparent zk-STARK (112b Classical / 104b PQ)</span>
+    <span class="badge wasm">Compiled 192 KB wasm32 Prover &amp; Verifier</span>
     <span class="badge">Layer 12 • @jdishongh3 Security Stack</span>
   </div>
 
@@ -161,13 +161,13 @@
   <div class="kpi-grid">
     <div class="kpi">
       <div class="label">64-Step Native Prove</div>
-      <div class="val" style="color:var(--accent);">11.36 ms</div>
-      <div class="sub">42-col AIR • 46 constraints • 8&times; Coset LDE</div>
+      <div class="val" style="color:var(--accent);">26.6 ms</div>
+      <div class="sub">42-col AIR • Full ZK v2 Blinding • 8&times; Coset LDE</div>
     </div>
     <div class="kpi">
       <div class="label">64-Step Native Verify</div>
-      <div class="val" style="color:var(--ok);">1.08 ms</div>
-      <div class="sub">Polylogarithmic scaling (1.38 ms @ N=256)</div>
+      <div class="val" style="color:var(--ok);">1.31 ms</div>
+      <div class="sub">Polylogarithmic scaling (1.37 ms @ N=256)</div>
     </div>
     <div class="kpi">
       <div class="label">Soundness Red-Team</div>
@@ -176,13 +176,13 @@
     </div>
     <div class="kpi">
       <div class="label">Compiled WASM Engine</div>
-      <div class="val">165 KB</div>
+      <div class="val">192 KB</div>
       <div class="sub">Zero imports • Zero crates • Runs in-browser</div>
     </div>
     <div class="kpi">
       <div class="label">Conjectured Security</div>
-      <div class="val">&gt;112-bit</div>
-      <div class="sub">32 FRI queries (B=8) + 16-bit PoW + SHA-256</div>
+      <div class="val">112b / 104b</div>
+      <div class="sub">Classical / PQ (32 FRI queries + 16-bit PoW)</div>
     </div>
   </div>
 
@@ -206,7 +206,7 @@
         <text x="105" y="122" text-anchor="middle" fill="#94a3b8" font-family="monospace" font-size="11">cost, cum_spend, slack</text>
         <text x="105" y="142" text-anchor="middle" fill="#94a3b8" font-family="monospace" font-size="11">16b cost + 20b slack</text>
         <rect x="26" y="164" width="158" height="34" rx="7" fill="rgba(16,185,129,0.12)" stroke="#10b981"/>
-        <text x="105" y="185" text-anchor="middle" fill="#34d399" font-family="monospace" font-size="11">Degree-N ZK Blinding</text>
+        <text x="105" y="185" text-anchor="middle" fill="#34d399" font-family="monospace" font-size="11">Full ZK Poly Blinding</text>
 
         <line x1="200" y1="120" x2="232" y2="120" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr)"/>
 
@@ -239,7 +239,7 @@
         <text x="790" y="122" text-anchor="middle" fill="#94a3b8" font-family="monospace" font-size="11">16-bit PoW Grinding</text>
         <text x="790" y="142" text-anchor="middle" fill="#94a3b8" font-family="monospace" font-size="11">32 Distinct Queries</text>
         <rect x="714" y="164" width="153" height="34" rx="7" fill="rgba(245,158,11,0.12)" stroke="#f59e0b"/>
-        <text x="790" y="185" text-anchor="middle" fill="#fbbf24" font-family="monospace" font-size="11">&gt;112-bit Soundness</text>
+        <text x="790" y="185" text-anchor="middle" fill="#fbbf24" font-family="monospace" font-size="11">112b Cl / 104b PQ</text>
 
         <line x1="883" y1="120" x2="913" y2="120" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr)"/>
 
@@ -248,7 +248,7 @@
         <text x="993" y="80" text-anchor="middle" fill="#e2e8f0" font-family="sans-serif" font-size="12">Public Only:</text>
         <text x="993" y="102" text-anchor="middle" fill="#94a3b8" font-family="monospace" font-size="11">N, BUDGET_CAP</text>
         <text x="993" y="122" text-anchor="middle" fill="#94a3b8" font-family="monospace" font-size="11">policy_id, ZKTR</text>
-        <text x="993" y="142" text-anchor="middle" fill="#34d399" font-family="monospace" font-size="11">1.08 ms Native</text>
+        <text x="993" y="142" text-anchor="middle" fill="#34d399" font-family="monospace" font-size="11">1.31 ms Native</text>
         <rect x="931" y="164" width="125" height="34" rx="7" fill="rgba(16,185,129,0.18)" stroke="#10b981"/>
         <text x="993" y="185" text-anchor="middle" fill="#34d399" font-family="monospace" font-size="11" font-weight="bold">ZERO LEAKAGE</text>
       </svg>

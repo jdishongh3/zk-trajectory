@@ -3,16 +3,16 @@
 [![CI](https://github.com/jdishongh3/zk-trajectory/actions/workflows/ci.yml/badge.svg)](https://github.com/jdishongh3/zk-trajectory/actions/workflows/ci.yml)
 ![Language](https://img.shields.io/badge/Rust-100.0%25%20Safe-dea584?logo=rust)
 ![Dependencies](https://img.shields.io/badge/dependencies-0%20external%20crates-00d4aa)
-![Security](https://img.shields.io/badge/soundness-%3E112--bit%20post--quantum-7c3aed)
-![WebAssembly](https://img.shields.io/badge/wasm32-165%20KB%20live%20browser%20prover-38bdf8)
+![Security](https://img.shields.io/badge/soundness-112--bit%20classical%20%7C%20104--bit%20PQ-7c3aed)
+![WebAssembly](https://img.shields.io/badge/wasm32-192%20KB%20live%20browser%20prover-38bdf8)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 
-> **Prove mathematically—in `11.4 ms` to prove and `1.08 ms` to verify, with ZERO trusted setup and ZERO external crates—that an enterprise AI agent trajectory obeyed every capability gate, taint firewall, and cumulative spend cap *without revealing a single private prompt, tool argument, account identifier, or action cost*.**
+> **Prove mathematically—in `~26.6 ms` to prove and `~1.3 ms` to verify, with ZERO trusted setup and ZERO external crates—that an enterprise AI agent trajectory obeyed every capability gate, taint firewall, and cumulative spend cap *without revealing a single private prompt, tool argument, account identifier, or action cost*.**
 
 | Interactive Portal | Description |
 | :--- | :--- |
 | **[Architecture & Mathematics Overview](https://jdishongh3.github.io/zk-trajectory/)** | Goldilocks `F_p` / `F_{p^2}` arithmetic, 42-column AIR polynomial equations, DEEP-ALI + FRI diagram |
-| **[Live Rust WebAssembly zk-STARK Studio](https://jdishongh3.github.io/zk-trajectory/studio.html)** | Execute the **actual compiled `165 KB` Rust `zk_trajectory.wasm` Prover & Verifier** live in your browser, flip individual proof bits, and run the 10-attack soundness suite |
+| **[Live Rust WebAssembly zk-STARK Studio](https://jdishongh3.github.io/zk-trajectory/studio.html)** | Execute the **actual compiled `192 KB` Rust `zk_trajectory.wasm` Prover & Verifier** live in your browser, flip individual proof bits, and run the 10-attack soundness suite |
 | **[Cryptographic Verification & Benchmark Report](https://jdishongh3.github.io/zk-trajectory/report.html)** | NIST FIPS 180-4 SHA-256 vectors, multi-scale benchmarks (`N = 16..256`), and full 10-attack soundness evidence |
 
 ---
@@ -38,27 +38,29 @@ Private Agent Witness (N steps: taint, tier, hitl, cost)  [NEVER REVEALED]
 │ 1. 42-Column Agentic Compliance AIR over Goldilocks F_p (p=2^64-2^32+1) │
 │    • 46 Algebraic Constraints (max degree 4)                            │
 │    • 16-bit cost + 20-bit slack binary decompositions (blocks wrap)     │
-│    • Exact degree-N ZK polynomial blinding: T~(X) = T(X) + r·(X^N - 1)  │
+│    • Full ZK polynomial blinding: T~(X) = T(X) + R_c(X)·(X^N - 1)       │
+│      (34 F_p coeffs base / 68 F_p coeffs for shifted transition cols)   │
 └───────────────────────────────────┬─────────────────────────────────────┘
                                     ▼
 ┌─────────────────────────────────────────────────────────────────────────┐
-│ 2. Radix-2 NTT & 8x Coset LDE (shift g = 7, |D_LDE| = 8N)               │
+│ 2. Cached Radix-2 NTT & 8x Coset LDE (shift g = 7, |D_LDE| = 8D)        │
 │    • Domain-separated salted SHA-256 Merkle commitments (FIPS 180-4)    │
-│    • Fiat-Shamir α ∈ F_{p^2} = F_p[u]/(u^2 - 7) constraint folding      │
-│    • 4-chunk Composition Quotient Q(X) = Σ Q_k(X)·X^{kN}                │
+│    • Rejection-sampled Fiat-Shamir α ∈ F_{p^2} = F_p[u]/(u^2 - 7)       │
+│    • 4 telescoping-blinded Composition Chunks Q'_k(X) + full FRI mask   │
 └───────────────────────────────────┬─────────────────────────────────────┘
                                     ▼
 ┌─────────────────────────────────────────────────────────────────────────┐
 │ 3. DEEP-ALI Out-of-Domain Sampling (z ∈ F_{p^2} \ (H ∪ D_LDE))          │
 │    • Opens 42 trace columns at z, 2 transition columns at z·ω,          │
 │      and 4 composition chunks at z                                      │
-│    • Verifier checks LHS AIR identity == Σ Q_k(z)·z^{kN}                │
+│    • Verifier checks LHS AIR identity == Σ Q'_k(z)·z^{kM}               │
 └───────────────────────────────────┬─────────────────────────────────────┘
                                     ▼
 ┌─────────────────────────────────────────────────────────────────────────┐
-│ 4. Multi-Round Paired-Leaf FRI over F_{p^2} + 16-bit PoW + 32 Queries   │
-│    • Conjectured Soundness: 32 × log2(8) + 16 PoW = 112+ bits           │
-│    • Deterministic `ZKTR` binary wire codec (to_bytes / from_bytes)     │
+│ 4. ZK-Masked Paired-Leaf FRI over F_{p^2} + 16-bit PoW + 32 Queries     │
+│    • Conjectured: 112-bit classical / 104-bit PQ (Grover on 16-bit PoW) │
+│    • Provable BCIKS Johnson bound: 64-bit classical / 56-bit PQ         │
+│    • Canonical `ZKTR` v2 binary wire codec (rejects raw >= p)           │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -82,20 +84,26 @@ For each execution step $i \in \{0, \dots, N-1\}$ over trace domain $H = \langle
 
 ## Verified Native Rust & WebAssembly Benchmarks
 
-Measured on Linux x86_64 (`rustc 1.100.1`, `--release`, LTO + stripped, zero external crates):
+Measured on Linux x86_64 (`rustc 1.101.0`, `--release`, LTO + stripped, zero external crates, full ZK v2 blinding + Montgomery batch inversions + cached NTT twiddles):
 
-- **Native ELF binary (`target/release/zk-trajectory`):** `432 KB`
-- **Compiled Browser WebAssembly (`docs/zk_trajectory.wasm`):** `165 KB` (zero `wasm-bindgen`, zero imports)
+- **Native ELF binary (`target/release/zk-trajectory`):** `463 KB`
+- **Compiled Browser WebAssembly (`docs/zk_trajectory.wasm`):** `192 KB` (zero `wasm-bindgen`, zero imports)
 
-| Trajectory Steps ($N$) | Native Prove | Native Verify | Proof Size (`ZKTR`) | FRI Layers | Status |
+| Trajectory Steps ($N$) | FRI Degree Bound ($D$) | Native Verify | Proof Size (`ZKTR` v2) | FRI Layers | Status |
 | ---: | ---: | ---: | ---: | ---: | :---: |
-| `16` | `1.98 ms` | `0.79 ms` | `52.50 KB` | `4` | `VERIFIED` |
-| `32` | `6.75 ms` | `0.90 ms` | `62.65 KB` | `5` | `VERIFIED` |
-| `64` | `11.88 ms` | `1.01 ms` | `73.81 KB` | `6` | `VERIFIED` |
-| `128` | `18.75 ms` | `1.15 ms` | `85.96 KB` | `7` | `VERIFIED` |
-| `256` | `47.62 ms` | `1.38 ms` | `99.12 KB` | `8` | `VERIFIED` |
+| `16` | `128` | `1.04 ms` | `86.46 KB` | `7` | `VERIFIED` |
+| `32` | `128` | `1.01 ms` | `86.46 KB` | `7` | `VERIFIED` |
+| `64` | `256` | `1.27 ms` | `99.62 KB` | `8` | `VERIFIED` |
+| `128` | `256` | `1.21 ms` | `99.62 KB` | `8` | `VERIFIED` |
+| `256` | `512` | `1.37 ms` | `113.78 KB` | `9` | `VERIFIED` |
 
-*WebAssembly (`wasm32-unknown-unknown`, V8 Node.js / Chromium): `N = 32` proves & verifies in `18.5 ms` (`1.70 ms` verify-only); full 10-attack soundness suite executes live in `201.3 ms`.*
+*Native proving time spans `~13.8–34.9 ms` across `N = 16..256` (including expected 16-bit PoW grinding variance; e.g. `N = 64` demo proves in `26.6 ms` and verifies in `1.31 ms`, `N = 256` proves in `28.6 ms` and verifies in `1.37 ms`). WebAssembly (`wasm32-unknown-unknown`, V8 Node.js): warm `N = 32` proves & verifies in `25.4 ms` (`1.72 ms` verify-only); full 10-attack soundness suite executes live in `237.2 ms`.*
+
+### Security Model & Witness-Binding Scope
+
+- **Zero-Knowledge Witness Hiding:** All 42 trace columns use multi-degree vanishing-polynomial blinding (`34` $\mathbb{F}_p$ coefficients for base columns, `68` $\mathbb{F}_p$ coefficients for shifted transition columns `cost` / `cum_spend`), the 4 composition chunks use telescoping `33`-coefficient $\mathbb{F}_{p^2}$ blinding, and FRI combines a full-degree ($< D$) random mask polynomial $M_{\text{fri}}(X) \in \mathbb{F}_{p^2}[X]$ committed inside `comp_root`, ensuring zero statistical leakage across all queries, OOD evaluations, and FRI layers.
+- **Soundness Bounds:** With blowup `B = 8` (`rho = 1/8`), `Q = 32` queries, and `16`-bit SHA-256 PoW grinding, conjectured capacity-bound soundness is **112 bits classical** / **104 bits post-quantum** (Grover's algorithm halves 16-bit PoW to 8 bits PQ); provable BCIKS Johnson-bound soundness is **64 bits classical** / **56 bits post-quantum** (with ~128-bit $\mathbb{F}_{p^2}$ challenge soundness and 128-bit quantum SHA-256 collision resistance).
+- **Existential Witness Scope:** `PublicStatement` binds `(trace_len, budget_cap, policy_id)`. A valid proof proves that *some* compliant `N`-step witness satisfies all 46 AIR constraints under that statement. Production deployments requiring binding to a specific executed runtime log should pair `zk-trajectory` with an in-circuit algebraic hash commitment (e.g., Poseidon2/Rescue-Prime over Goldilocks) attested by the agent gateway using post-quantum signatures (NIST FIPS 204 ML-DSA or FIPS 205 SLH-DSA).
 
 ---
 

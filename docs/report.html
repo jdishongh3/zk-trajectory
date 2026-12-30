@@ -66,65 +66,65 @@
 <main>
   <h1>Cryptographic Verification, Soundness &amp; Benchmark Report</h1>
   <p style="color:var(--muted);margin-bottom:28px;">
-    Empirical evidence collected from <code>rustc 1.100.1</code> (<code>--release</code>, LTO + stripped, zero external crates, <code>#![forbid(unsafe_code)]</code> on native) and <code>wasm32-unknown-unknown</code>.
+    Empirical evidence collected from <code>rustc 1.101.0</code> (<code>--release</code>, LTO + stripped, zero external crates, <code>#![forbid(unsafe_code)]</code> on native) and <code>wasm32-unknown-unknown</code> with full ZK v2 blinding.
   </p>
 
   <div class="card">
-    <h2>1. Polylogarithmic STARK Scaling (Native Rust x86_64 • 432 KB Binary)</h2>
+    <h2>1. Polylogarithmic STARK Scaling (Native Rust x86_64 • 463 KB Binary)</h2>
     <div class="two-col" style="align-items:center;">
       <table>
         <thead>
-          <tr><th>Steps (N)</th><th>Prove (ms)</th><th>Verify (ms)</th><th>Proof (KB)</th><th>Status</th></tr>
+          <tr><th>Steps (N)</th><th>FRI Deg (D)</th><th>Verify (ms)</th><th>Proof (KB)</th><th>Status</th></tr>
         </thead>
         <tbody>
-          <tr><td><code>16</code></td><td><code>1.98 ms</code></td><td><code>0.79 ms</code></td><td><code>52.50 KB</code></td><td class="ok">VERIFIED</td></tr>
-          <tr><td><code>32</code></td><td><code>6.75 ms</code></td><td><code>0.90 ms</code></td><td><code>62.65 KB</code></td><td class="ok">VERIFIED</td></tr>
-          <tr><td><code>64</code></td><td><code>11.88 ms</code></td><td><code>1.01 ms</code></td><td><code>73.81 KB</code></td><td class="ok">VERIFIED</td></tr>
-          <tr><td><code>128</code></td><td><code>18.75 ms</code></td><td><code>1.15 ms</code></td><td><code>85.96 KB</code></td><td class="ok">VERIFIED</td></tr>
-          <tr><td><code>256</code></td><td><code>47.62 ms</code></td><td><code>1.38 ms</code></td><td><code>99.12 KB</code></td><td class="ok">VERIFIED</td></tr>
+          <tr><td><code>16</code></td><td><code>128</code></td><td><code>1.04 ms</code></td><td><code>86.46 KB</code></td><td class="ok">VERIFIED</td></tr>
+          <tr><td><code>32</code></td><td><code>128</code></td><td><code>1.01 ms</code></td><td><code>86.46 KB</code></td><td class="ok">VERIFIED</td></tr>
+          <tr><td><code>64</code></td><td><code>256</code></td><td><code>1.27 ms</code></td><td><code>99.62 KB</code></td><td class="ok">VERIFIED</td></tr>
+          <tr><td><code>128</code></td><td><code>256</code></td><td><code>1.21 ms</code></td><td><code>99.62 KB</code></td><td class="ok">VERIFIED</td></tr>
+          <tr><td><code>256</code></td><td><code>512</code></td><td><code>1.37 ms</code></td><td><code>113.78 KB</code></td><td class="ok">VERIFIED</td></tr>
         </tbody>
       </table>
       <div>
         <svg viewBox="0 0 460 220" style="width:100%;height:auto;display:block;" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Polylogarithmic verification vs prove scaling chart">
           <rect x="0" y="0" width="460" height="220" rx="10" fill="#070a12" stroke="#1e293b"/>
-          <text x="230" y="24" text-anchor="middle" fill="#e2e8f0" font-family="monospace" font-size="12">Prove (ms) vs Verify (ms) — 16x Trace Growth</text>
+          <text x="230" y="24" text-anchor="middle" fill="#e2e8f0" font-family="monospace" font-size="12">Proof Size (KB) vs Verify (ms) — 16x Trace Growth</text>
           <line x1="55" y1="180" x2="430" y2="180" stroke="#334155"/>
           <line x1="55" y1="40" x2="55" y2="180" stroke="#334155"/>
-          <!-- Prove polyline: N=16(1.98), 32(6.75), 64(11.88), 128(18.75), 256(47.62) -->
-          <polyline fill="none" stroke="#38bdf8" stroke-width="2.5" points="80,174 160,161 240,147 320,127 400,46"/>
-          <!-- Verify polyline: N=16(0.79), 32(0.90), 64(1.01), 128(1.15), 256(1.38) -->
-          <polyline fill="none" stroke="#10b981" stroke-width="2.5" points="80,178 160,177 240,177 320,177 400,176"/>
-          <circle cx="80" cy="174" r="4" fill="#38bdf8"/><circle cx="160" cy="161" r="4" fill="#38bdf8"/>
-          <circle cx="240" cy="147" r="4" fill="#38bdf8"/><circle cx="320" cy="127" r="4" fill="#38bdf8"/>
-          <circle cx="400" cy="46" r="4" fill="#38bdf8"/>
-          <circle cx="80" cy="178" r="3.5" fill="#10b981"/><circle cx="160" cy="177" r="3.5" fill="#10b981"/>
-          <circle cx="240" cy="177" r="3.5" fill="#10b981"/><circle cx="320" cy="177" r="3.5" fill="#10b981"/>
+          <!-- Proof KB polyline: N=16(86.46), 32(86.46), 64(99.62), 128(99.62), 256(113.78) -->
+          <polyline fill="none" stroke="#38bdf8" stroke-width="2.5" points="80,94 160,94 240,80 320,80 400,66"/>
+          <!-- Verify polyline: N=16(1.04), 32(1.01), 64(1.27), 128(1.21), 256(1.37) -->
+          <polyline fill="none" stroke="#10b981" stroke-width="2.5" points="80,177 160,177 240,176 320,176 400,176"/>
+          <circle cx="80" cy="94" r="4" fill="#38bdf8"/><circle cx="160" cy="94" r="4" fill="#38bdf8"/>
+          <circle cx="240" cy="80" r="4" fill="#38bdf8"/><circle cx="320" cy="80" r="4" fill="#38bdf8"/>
+          <circle cx="400" cy="66" r="4" fill="#38bdf8"/>
+          <circle cx="80" cy="177" r="3.5" fill="#10b981"/><circle cx="160" cy="177" r="3.5" fill="#10b981"/>
+          <circle cx="240" cy="176" r="3.5" fill="#10b981"/><circle cx="320" cy="176" r="3.5" fill="#10b981"/>
           <circle cx="400" cy="176" r="3.5" fill="#10b981"/>
           <text x="80" y="198" text-anchor="middle" fill="#94a3b8" font-family="monospace" font-size="11">16</text>
           <text x="160" y="198" text-anchor="middle" fill="#94a3b8" font-family="monospace" font-size="11">32</text>
           <text x="240" y="198" text-anchor="middle" fill="#94a3b8" font-family="monospace" font-size="11">64</text>
           <text x="320" y="198" text-anchor="middle" fill="#94a3b8" font-family="monospace" font-size="11">128</text>
           <text x="400" y="198" text-anchor="middle" fill="#94a3b8" font-family="monospace" font-size="11">256</text>
-          <text x="72" y="58" fill="#38bdf8" font-family="monospace" font-size="11">■ Prove (1.98 → 47.62 ms)</text>
-          <text x="72" y="76" fill="#10b981" font-family="monospace" font-size="11">■ Verify (0.79 → 1.38 ms, flat!)</text>
+          <text x="72" y="54" fill="#38bdf8" font-family="monospace" font-size="11">■ ZKTR v2 Proof (86.5 → 113.8 KB)</text>
+          <text x="72" y="156" fill="#10b981" font-family="monospace" font-size="11">■ Verify (1.01 → 1.37 ms, flat!)</text>
         </svg>
       </div>
     </div>
     <p style="color:var(--muted);font-size:0.88rem;margin:14px 0 0;">
-      <strong>Compiled WebAssembly (`docs/zk_trajectory.wasm`, 165 KB):</strong> <code>N=32</code> proves &amp; verifies in <code>18.5 ms</code> (<code>1.70 ms</code> verify-only); full 10-attack soundness red-team suite executes in <code>201.3 ms</code>.
+      <strong>Compiled WebAssembly (<code>docs/zk_trajectory.wasm</code>, 192 KB):</strong> Warm <code>N=32</code> proves &amp; verifies in <code>25.4 ms</code> (<code>1.72 ms</code> verify-only); full 10-attack soundness red-team suite executes in <code>237.2 ms</code>.
     </p>
   </div>
 
   <div class="card">
-    <h2>2. Conjectured Post-Quantum Soundness Budget (&gt;112-bit)</h2>
+    <h2>2. Classical &amp; Post-Quantum Soundness Budget (112-bit Classical / 104-bit PQ Conjectured)</h2>
     <table>
       <thead><tr><th>Protocol Layer</th><th>Parameter</th><th>Security Contribution</th></tr></thead>
       <tbody>
-        <tr><td>Reed-Solomon FRI Query Soundness</td><td>Blowup <code>B = 8</code> (rate <code>ρ = 1/8</code>), <code>Q = 32</code> distinct queries</td><td><code>32 &times; log2(8) = 96 bits</code></td></tr>
-        <tr><td>Fiat-Shamir Proof-of-Work Grinding</td><td><code>16</code> leading zero bits on transcript digest</td><td><code>+16 bits</code> &rarr; <strong><code>112 bits</code> combined FRI+PoW</strong></td></tr>
-        <tr><td>DEEP-ALI &amp; AIR Challenge Field</td><td>Quadratic extension <code>F_{p^2}</code> (<code>|F_{p^2}| &approx; 2^{128}</code>)</td><td><code>~128 bits</code> Schwartz-Zippel soundness</td></tr>
+        <tr><td>Reed-Solomon FRI Query Soundness</td><td>Blowup <code>B = 8</code> (rate <code>ρ = 1/8</code>), <code>Q = 32</code> distinct queries</td><td><code>96 bits</code> conjectured capacity bound (<code>48 bits</code> provable BCIKS Johnson bound)</td></tr>
+        <tr><td>Fiat-Shamir Proof-of-Work Grinding</td><td><code>16</code> leading zero bits on transcript digest</td><td><code>+16 bits</code> classical / <code>+8 bits</code> PQ (Grover) &rarr; <strong><code>112b</code> classical / <code>104b</code> PQ conjectured</strong> (<code>64b</code> / <code>56b</code> provable)</td></tr>
+        <tr><td>DEEP-ALI &amp; AIR Challenge Field</td><td>Quadratic extension <code>F_{p^2}</code> (<code>|F_{p^2}| &approx; 2^{128}</code>), rejection-sampled</td><td><code>~128 bits</code> unbiased Schwartz-Zippel soundness</td></tr>
         <tr><td>Merkle &amp; Fiat-Shamir Hash Function</td><td>From-scratch NIST FIPS 180-4 SHA-256 (domain-separated)</td><td><code>128-bit</code> quantum collision / <code>256-bit</code> preimage</td></tr>
-        <tr><td>Zero-Knowledge Witness Hiding</td><td>Per-column degree-<code>N</code> random polynomial blinding + 256-bit salted Merkle leaves</td><td>Unlinkable roots across distinct proofs</td></tr>
+        <tr><td>Zero-Knowledge Witness Hiding (v2)</td><td>34-coeff base / 68-coeff transition trace blinding + 33-coeff telescoping comp blinding + full-degree FRI mask + 256-bit salted Merkle leaves</td><td>Information-theoretic witness hiding across queries, OOD openings, and FRI layers</td></tr>
       </tbody>
     </table>
   </div>
@@ -150,12 +150,12 @@
 ====================================================================
  [PRIVATE WITNESS] 64 steps | Hidden Spend: $17400 (NEVER REVEALED)
  [PUBLIC STATEMENT] Trace N=64 | Budget Cap: &lt;= $22400 | Policy #202601
- [TRACE MERKLE ROOT] c6d60a24e7828851a94101c3972a4203bc4ab5623097967a0ce7b90f13490527
- [COMP  MERKLE ROOT] 6b606f7ca90b24e34fc5565592d4f06ca500e2110a2be1998a3ef330373508ad
- [FRI ROUNDS       ] 6 layers | PoW Nonce: 26218
- [PROOF SIZE       ] 75580 bytes (73.81 KB)
- [PROVE LATENCY    ] 11.36 ms
- [VERIFY LATENCY   ] 1.08 ms  ==&gt; CRYPTOGRAPHICALLY VERIFIED (OK)
+ [TRACE MERKLE ROOT] 4cb316f08e16f4799bb8889467e064542c14d097bb980d7905aab1d2a336d251
+ [COMP  MERKLE ROOT] b7f3a02351256a622b6e736302790746e9bac4023fff5835cf6f8de1ea752725
+ [FRI ROUNDS       ] 8 layers | PoW Nonce: 71577
+ [PROOF SIZE       ] 102012 bytes (99.62 KB)
+ [PROVE LATENCY    ] 26.64 ms
+ [VERIFY LATENCY   ] 1.31 ms  ==&gt; CRYPTOGRAPHICALLY VERIFIED (OK)
 ====================================================================
 
 === ./target/release/zk-trajectory chaos ===

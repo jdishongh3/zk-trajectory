@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Live Rust WASM zk-STARK Prover &amp; Verifier Studio — zk-trajectory</title>
-<meta name="description" content="Execute the actual compiled 165 KB Rust WebAssembly Goldilocks zk-STARK prover, verifier, bit-flip tamper lab, and 10-attack soundness suite live in your browser.">
+<meta name="description" content="Execute the actual compiled 192 KB Rust WebAssembly Goldilocks zk-STARK prover, verifier, bit-flip tamper lab, and 10-attack soundness suite live in your browser.">
 <style>
   :root {
     --bg: #07090f;
@@ -151,7 +151,7 @@
   <div class="top-bar">
     <div>
       <h1>Live Rust WebAssembly <code>zk-STARK</code> Prover &amp; Verifier</h1>
-      <p class="hint" style="margin:4px 0 0;">Runs the genuine compiled 165 KB Rust <code>zk_trajectory.wasm</code> binary directly in your browser (zero server calls, zero JS math mocks).</p>
+      <p class="hint" style="margin:4px 0 0;">Runs the genuine compiled 192 KB Rust <code>zk_trajectory.wasm</code> binary directly in your browser (zero server calls, zero JS math mocks).</p>
     </div>
     <div id="wasmStatus" class="engine-status"><span class="dot"></span> Loading zk_trajectory.wasm...</div>
   </div>
@@ -186,15 +186,15 @@
           </div>
           <div class="field">
             <label for="budgetCap">Public BUDGET_CAP</label>
-            <input id="budgetCap" type="number" min="0" max="1048575" value="12000" oninput="refreshSpendSummary()">
+            <input id="budgetCap" type="number" min="1" max="1048575" value="12000" oninput="refreshSpendSummary()">
           </div>
           <div class="field">
             <label for="policyId">Public Policy ID</label>
-            <input id="policyId" type="number" value="202601">
+            <input id="policyId" type="number" min="0" value="202601">
           </div>
           <div class="field">
-            <label for="zkSeed">ZK Blinding Seed</label>
-            <input id="zkSeed" type="number" value="1337">
+            <label for="zkSeed">ZK Blinding Seed (256-bit Hex / u64)</label>
+            <input id="zkSeed" type="text" value="">
           </div>
           <div class="field">
             <label for="proverMode">Prover Mode</label>
@@ -321,33 +321,63 @@ function makeCompliantRows(n) {
   return rows;
 }
 
+function randomSeedHex() {
+  const bytes = new Uint8Array(32);
+  if (typeof crypto !== "undefined" && crypto.getRandomValues) {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < 32; i++) bytes[i] = Math.floor(Math.random() * 256);
+  }
+  return Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
+}
+
 function checkLocalRow(r, cum, cap) {
   if (r.taint !== 0 && r.taint !== 1) return "NON-BOOL TAINT";
   if (r.tier < 0 || r.tier > 3) return "TIER OUT OF DOMAIN";
   if (r.hitl !== 0 && r.hitl !== 1) return "NON-BOOL HITL";
+  if (!Number.isInteger(r.cost) || r.cost < 0 || r.cost > 65535) return "INVALID COST";
   if (r.tier === 3 && r.hitl !== 1) return "TIER-3 NO HITL";
   if (r.taint === 1 && r.tier >= 2 && r.hitl !== 1) return "TAINT ESCALATION";
-  if (cum > cap) return "OVER BUDGET";
+  if (cap < 1 || cum > cap) return "OVER BUDGET";
   return "OK";
 }
 
+function parseStrictNonNegInt(val) {
+  const s = String(val ?? "").trim();
+  if (!/^\d+$/.test(s)) return NaN;
+  const n = Number(s);
+  return Number.isSafeInteger(n) ? n : NaN;
+}
+
 function refreshSpendSummary() {
-  const cap = parseInt(document.getElementById("budgetCap").value || "0", 10);
+  const cap = parseStrictNonNegInt(document.getElementById("budgetCap").value);
   let cum = 0;
+  let hasInvalid = !Number.isInteger(cap) || cap < 1;
   for (let i = 0; i < traceRows.length; i++) {
-    cum += traceRows[i].cost;
+    const costVal = traceRows[i].cost;
+    if (Number.isInteger(costVal) && costVal >= 0) {
+      cum += costVal;
+    } else {
+      hasInvalid = true;
+    }
     const cCell = document.getElementById("cum_" + i);
     const sCell = document.getElementById("st_" + i);
-    if (cCell) cCell.textContent = "$" + cum;
+    if (cCell) cCell.textContent = hasInvalid ? "INVALID" : ("$" + cum);
     if (sCell) {
-      const rule = checkLocalRow(traceRows[i], cum, cap);
+      const rule = checkLocalRow(traceRows[i], cum, Number.isInteger(cap) ? cap : 0);
       sCell.textContent = rule;
       sCell.className = rule === "OK" ? "tag-ok" : "tag-bad";
     }
   }
-  const over = cum > cap;
-  document.getElementById("spendSummary").innerHTML =
-    `Hidden Spend: <span style="color:${over ? '#f43f5e' : '#34d399'}">$${cum}</span> / Cap $${cap}`;
+  const over = hasInvalid || cum > cap;
+  const summaryEl = document.getElementById("spendSummary");
+  summaryEl.textContent = "";
+  summaryEl.appendChild(document.createTextNode("Hidden Spend: "));
+  const spendSpan = document.createElement("span");
+  spendSpan.style.color = over ? "#f43f5e" : "#34d399";
+  spendSpan.textContent = hasInvalid ? "INVALID" : ("$" + cum);
+  summaryEl.appendChild(spendSpan);
+  summaryEl.appendChild(document.createTextNode(" / Cap $" + (Number.isInteger(cap) ? cap : "INVALID")));
 }
 
 function renderTraceTable() {
@@ -387,7 +417,7 @@ function renderTraceTable() {
 }
 
 function updateRow(idx, field, val) {
-  traceRows[idx][field] = parseInt(val || "0", 10);
+  traceRows[idx][field] = parseStrictNonNegInt(val);
   refreshSpendSummary();
 }
 
@@ -417,7 +447,7 @@ function loadPreset(kind) {
     } else if (kind === "atk02") {
       traceRows[4] = { taint: 1, tier: 2, hitl: 0, cost: 250 };
     } else if (kind === "atk04") {
-      document.getElementById("budgetCap").value = Math.max(0, total - 500);
+      document.getElementById("budgetCap").value = Math.max(1, total - 500);
     } else if (kind === "atk05") {
       traceRows[3] = { taint: 0, tier: 4, hitl: 1, cost: 50 };
     }
@@ -431,23 +461,34 @@ function renderHexDump() {
   const totalLen = wasm.wasm_proof_len();
   if (totalLen === 0) return;
   const show = Math.min(96, totalLen);
-  let out = `ZKTR Header (first ${show} of ${totalLen.toLocaleString()} bytes):\n`;
+  const el = document.getElementById("hexDump");
+  el.textContent = "";
+  el.appendChild(document.createTextNode(`ZKTR Header (first ${show} of ${totalLen.toLocaleString()} bytes):`));
+  el.appendChild(document.createElement("br"));
   for (let i = 0; i < show; i++) {
     const b = wasm.wasm_proof_byte(i).toString(16).padStart(2, "0");
-    if (i === lastFlippedIdx) out += `<span class="hl">${b}</span> `;
-    else out += b + " ";
-    if ((i + 1) % 16 === 0) out += "\n";
+    if (i === lastFlippedIdx) {
+      const hl = document.createElement("span");
+      hl.className = "hl";
+      hl.textContent = b;
+      el.appendChild(hl);
+      el.appendChild(document.createTextNode(" "));
+    } else {
+      el.appendChild(document.createTextNode(b + " "));
+    }
+    if ((i + 1) % 16 === 0) el.appendChild(document.createElement("br"));
   }
-  document.getElementById("hexDump").innerHTML = out.replace(/\n/g, "<br>");
 }
 
 function runWasmProve() {
   if (!wasm) return;
   lastFlippedIdx = -1;
-  const cap = parseInt(document.getElementById("budgetCap").value || "0", 10);
-  const pid = parseInt(document.getElementById("policyId").value || "202601", 10);
+  const cap = document.getElementById("budgetCap").value.trim();
+  const pid = document.getElementById("policyId").value.trim();
   const allowUnsound = document.getElementById("proverMode").value;
-  const seed = parseInt(document.getElementById("zkSeed").value || "1337", 10);
+  const seedEl = document.getElementById("zkSeed");
+  if (!seedEl.value.trim()) seedEl.value = randomSeedHex();
+  const seed = seedEl.value.trim();
 
   const lines = [`${cap},${pid},${allowUnsound},${seed}`];
   for (const r of traceRows) lines.push(`${r.taint},${r.tier},${r.hitl},${r.cost}`);
@@ -460,10 +501,20 @@ function runWasmProve() {
 
   const vb = document.getElementById("verdictBox");
   if (!res.ok) {
+    const stage = (res.stage || "input").toUpperCase();
     vb.className = "verdict fail";
-    vb.textContent = `REJECTED AT ${res.stage.toUpperCase()} STAGE: ${res.error} (Switch Prover Mode to "Rogue Prover" to force forgery generation and watch the STARK verifier reject it!)`;
+    vb.textContent = `REJECTED AT ${stage} STAGE: ${res.error} (Switch Prover Mode to "Rogue Prover" to force forgery generation and watch the STARK verifier reject it!)`;
     document.getElementById("mProveMs").textContent = proveMs.toFixed(2) + " ms";
     document.getElementById("mVerifyMs").textContent = "—";
+    document.getElementById("mProofKb").textContent = "—";
+    document.getElementById("mFriPow").textContent = "—";
+    document.getElementById("hTrace").textContent = "—";
+    document.getElementById("hComp").textContent = "—";
+    document.getElementById("hFri").textContent = "—";
+    document.getElementById("btnFlip").disabled = true;
+    document.getElementById("btnReverify").disabled = true;
+    document.getElementById("btnDownload").disabled = true;
+    document.getElementById("hexDump").textContent = "No active valid proof stored in WASM memory.";
     return;
   }
 
@@ -503,7 +554,7 @@ function runWasmProve() {
 
 function rerollAndProve() {
   const el = document.getElementById("zkSeed");
-  el.value = String((parseInt(el.value || "1337", 10) + 7919) % 9999999);
+  el.value = randomSeedHex();
   runWasmProve();
 }
 
@@ -566,15 +617,28 @@ function runWasmChaos() {
   sum.textContent = `SOUNDNESS SUITE COMPLETE IN ${dt.toFixed(1)} ms (RUST WASM) — ${res.blocked} / ${res.total} ADVERSARIAL FORGERIES BLOCKED`;
 
   const tbody = document.getElementById("chaosBody");
-  tbody.innerHTML = res.attacks.map(a => `<tr>
-    <td><b>${a.id}</b></td>
-    <td>${a.name}</td>
-    <td class="${a.rejected ? 'tag-ok' : 'tag-bad'}">${a.rejected ? '[BLOCKED]' : '[ESCAPED]'}</td>
-    <td style="color:#bae6fd;">${a.reason}</td>
-  </tr>`).join("");
+  tbody.textContent = "";
+  for (const a of res.attacks) {
+    const tr = document.createElement("tr");
+    const tdId = document.createElement("td");
+    const bold = document.createElement("b");
+    bold.textContent = a.id;
+    tdId.appendChild(bold);
+    const tdName = document.createElement("td");
+    tdName.textContent = a.name;
+    const tdStatus = document.createElement("td");
+    tdStatus.className = a.rejected ? "tag-ok" : "tag-bad";
+    tdStatus.textContent = a.rejected ? "[BLOCKED]" : "[ESCAPED]";
+    const tdReason = document.createElement("td");
+    tdReason.style.color = "#bae6fd";
+    tdReason.textContent = a.reason;
+    tr.append(tdId, tdName, tdStatus, tdReason);
+    tbody.appendChild(tr);
+  }
 }
 
 async function bootWasm() {
+  document.getElementById("zkSeed").value = randomSeedHex();
   resizeTrace(32);
   const st = document.getElementById("wasmStatus");
   try {
@@ -584,14 +648,20 @@ async function bootWasm() {
     const { instance } = await WebAssembly.instantiate(buf, {});
     wasm = instance.exports;
     st.className = "engine-status ready";
-    st.innerHTML = `<span class="dot"></span> RUST WASM ENGINE ONLINE (${(buf.byteLength / 1024).toFixed(0)} KB • ZERO DEPS)`;
+    st.textContent = "";
+    const dot = document.createElement("span");
+    dot.className = "dot";
+    st.append(dot, document.createTextNode(` RUST WASM ENGINE ONLINE (${(buf.byteLength / 1024).toFixed(0)} KB • ZERO DEPS)`));
     document.getElementById("btnProve").disabled = false;
     document.getElementById("btnReroll").disabled = false;
     document.getElementById("btnChaos").disabled = false;
     runWasmProve();
   } catch (e) {
     st.className = "engine-status err";
-    st.innerHTML = `<span class="dot"></span> WASM Load Error: ${e.message}`;
+    st.textContent = "";
+    const dot = document.createElement("span");
+    dot.className = "dot";
+    st.append(dot, document.createTextNode(` WASM Load Error: ${e.message}`));
   }
 }
 

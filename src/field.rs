@@ -36,6 +36,16 @@ impl Fp {
         Self::new(v)
     }
 
+    /// Strict canonical constructor rejecting values `>= GOLDILOCKS_P` (prevents wire malleability).
+    #[inline]
+    pub const fn try_from_canonical(v: u64) -> Option<Self> {
+        if v < GOLDILOCKS_P {
+            Some(Self(v))
+        } else {
+            None
+        }
+    }
+
     #[inline]
     pub const fn as_u64(self) -> u64 {
         self.0
@@ -84,13 +94,60 @@ impl Fp {
         acc
     }
 
-    /// Multiplicative inverse via Fermat's Little Theorem: a^(p-2) mod p.
+    /// Multiplicative inverse via optimal Goldilocks addition chain for `a^(p-2) mod p`.
+    /// `p - 2 = 0xFFFFFFFE_FFFFFFFF = (2^32 - 2) * 2^32 + (2^32 - 1)`: 63 squarings + 9 muls
+    /// (72 field ops vs 127 in generic binary exponentiation).
     /// Returns ZERO for ZERO (caller guards against zero divisors).
+    #[inline]
     pub fn inv(self) -> Self {
         if self.0 == 0 {
             return Self::ZERO;
         }
-        self.pow(GOLDILOCKS_P - 2)
+        #[inline]
+        fn sq_n(mut x: Fp, n: u32) -> Fp {
+            for _ in 0..n {
+                x = x.square();
+            }
+            x
+        }
+        let t2 = self.square() * self; // 2^2 - 1   (1 sq, 1 mul)
+        let t3 = t2.square() * self; // 2^3 - 1   (2 sq, 2 mul)
+        let t6 = sq_n(t3, 3) * t3; // 2^6 - 1   (5 sq, 3 mul)
+        let t12 = sq_n(t6, 6) * t6; // 2^12 - 1  (11 sq, 4 mul)
+        let t24 = sq_n(t12, 12) * t12; // 2^24 - 1  (23 sq, 5 mul)
+        let t30 = sq_n(t24, 6) * t6; // 2^30 - 1  (29 sq, 6 mul)
+        let t31 = t30.square() * self; // 2^31 - 1  (30 sq, 7 mul)
+        let t31_x2 = t31.square(); // 2^32 - 2  (31 sq, 7 mul)
+        let t32 = t31_x2 * self; // 2^32 - 1  (31 sq, 8 mul)
+        let hi = sq_n(t31_x2, 32); // 2^64 - 2^33 (63 sq, 8 mul)
+        hi * t32 // 2^64 - 2^32 - 1 = p - 2 (63 sq, 9 mul)
+    }
+
+    /// Montgomery batch inversion: computes `values[i].inv()` for all entries using 1 inversion.
+    /// Zero entries map to `Fp::ZERO` without affecting non-zero entries.
+    pub fn batch_inv(values: &[Self]) -> Vec<Self> {
+        let n = values.len();
+        if n == 0 {
+            return Vec::new();
+        }
+        let mut prefixes = Vec::with_capacity(n);
+        let mut acc = Self::ONE;
+        for &v in values {
+            prefixes.push(acc);
+            if v != Self::ZERO {
+                acc *= v;
+            }
+        }
+        let mut inv_acc = acc.inv();
+        let mut out = vec![Self::ZERO; n];
+        for i in (0..n).rev() {
+            let v = values[i];
+            if v != Self::ZERO {
+                out[i] = prefixes[i] * inv_acc;
+                inv_acc *= v;
+            }
+        }
+        out
     }
 
     /// Exact primitive 2^log_n-th root of unity in F_p.

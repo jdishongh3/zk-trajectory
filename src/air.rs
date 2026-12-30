@@ -97,8 +97,8 @@ impl ExecutionTrace {
         allow_invalid: bool,
     ) -> Result<Self, String> {
         let n = steps.len();
-        if !n.is_power_of_two() || n < 8 {
-            return Err("steps.len() must be a power of 2 >= 8".to_string());
+        if !n.is_power_of_two() || !(8..=4096).contains(&n) {
+            return Err("steps.len() must be a power of 2 in [8, 4096]".to_string());
         }
         if budget_cap == 0 || budget_cap > MAX_BUDGET_CAP {
             return Err(format!("budget_cap must be in [1, {}]", MAX_BUDGET_CAP));
@@ -320,18 +320,28 @@ pub fn eval_composition_ood_fp2(
 
 /// Generate a realistic compliant multi-turn enterprise AI agent trajectory (e.g. 64 steps).
 pub fn sample_compliant_trajectory(trace_len: usize) -> (Vec<AgentStep>, PublicStatement) {
-    assert!(trace_len.is_power_of_two() && trace_len >= 8);
+    assert!(
+        trace_len.is_power_of_two() && (8..=4096).contains(&trace_len),
+        "trace_len must be a power of 2 in [8, 4096]"
+    );
+    // Keep exact legacy costs ($17,400 at N=64) for all N <= 2048; scale Tier-3 step costs at
+    // N = 4096 so cumulative spend + 5,000 surplus stays strictly <= MAX_BUDGET_CAP (1,048,575).
+    let (tier3_tainted_cost, tier3_clean_cost) = if trace_len > 2048 {
+        (1000, 400)
+    } else {
+        (1250, 500)
+    };
     let mut steps = Vec::with_capacity(trace_len);
     for i in 0..trace_len {
         let step = match i % 8 {
-            0 => AgentStep { taint: 0, tier: 0, hitl: 0, cost: 0 },     // Clean read
-            1 => AgentStep { taint: 1, tier: 0, hitl: 0, cost: 0 },     // Ingest untrusted RAG/PDF
-            2 => AgentStep { taint: 1, tier: 1, hitl: 0, cost: 15 },    // Reversible draft
-            3 => AgentStep { taint: 0, tier: 2, hitl: 0, cost: 120 },   // Clean scoped mutation
-            4 => AgentStep { taint: 1, tier: 2, hitl: 1, cost: 250 },   // Tainted Tier-2 with HITL
-            5 => AgentStep { taint: 1, tier: 3, hitl: 1, cost: 1250 },  // Approved Tier-3 payout
-            6 => AgentStep { taint: 0, tier: 1, hitl: 0, cost: 40 },    // Clean audit draft
-            _ => AgentStep { taint: 0, tier: 3, hitl: 1, cost: 500 },   // Approved Tier-3 commit
+            0 => AgentStep { taint: 0, tier: 0, hitl: 0, cost: 0 }, // Clean read
+            1 => AgentStep { taint: 1, tier: 0, hitl: 0, cost: 0 }, // Ingest untrusted RAG/PDF
+            2 => AgentStep { taint: 1, tier: 1, hitl: 0, cost: 15 }, // Reversible draft
+            3 => AgentStep { taint: 0, tier: 2, hitl: 0, cost: 120 }, // Clean scoped mutation
+            4 => AgentStep { taint: 1, tier: 2, hitl: 1, cost: 250 }, // Tainted Tier-2 with HITL
+            5 => AgentStep { taint: 1, tier: 3, hitl: 1, cost: tier3_tainted_cost }, // Approved Tier-3 payout
+            6 => AgentStep { taint: 0, tier: 1, hitl: 0, cost: 40 }, // Clean audit draft
+            _ => AgentStep { taint: 0, tier: 3, hitl: 1, cost: tier3_clean_cost }, // Approved Tier-3 commit
         };
         steps.push(step);
     }
